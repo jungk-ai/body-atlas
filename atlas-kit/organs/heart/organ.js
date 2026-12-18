@@ -1051,6 +1051,17 @@ function ecgAt(t) {
   if (sim.key === 'afib') { const s = sevOf('afib'); v += (0.025 + 0.04 * s) * (Math.sin(t * 36.1) + 0.7 * Math.sin(t * 45.7 + 1.3) + 0.5 * Math.sin(t * 58.3 + 2.1)); }
   return v + 0.006 * Math.sin(t * 2.1);
 }
+const ECG_NORMAL = { q: -0.08, r: 1, s: -0.22, st: 0, t: 0.28, w: 1 };
+function ecgHealthyAt(t) { // normal sinus rhythm at the chosen heart rate: P, PR 0.16 s, QRS, T
+  const rr = 60 / state.hr, m = ECG_NORMAL; let v = 0;
+  const k0 = Math.floor(t / rr);
+  for (let k = k0 - 1; k <= k0 + 1; k++) {
+    const p = k * rr, a = t - p, aq = a - 0.16;
+    v += 0.12 * G(a - 0.05, 0.025);
+    v += m.q * G(aq + 0.022, 0.008) + m.r * G(aq, 0.011) + m.s * G(aq - 0.023, 0.009) + m.t * G(aq - 0.27, 0.05);
+  }
+  return v + 0.006 * Math.sin(t * 2.1);
+}
 function measuredHR() {
   const q = sim.Q.filter(e => e.t <= sim.t).slice(-5); if (q.length < 2) return rhythmNow().hr || 72;
   return 60 / ((q[q.length - 1].t - q[0].t) / (q.length - 1));
@@ -1218,33 +1229,33 @@ function updateImpulses(t) {
 /* ---------------------------------------------------------------------
    Condition page: live ECG + stethoscope
    --------------------------------------------------------------------- */
-let ecgCv = null, vitalsAt = 0;
-const EW = 340, EH = 150, ESPAN = 4;
-function drawECG() {
-  const cv = ecgCv, dpr = 2, g = cv.getContext('2d');
-  if (cv.width !== EW * dpr) { cv.width = EW * dpr; cv.height = EH * dpr; }
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, EW, EH);
-  const pxs = EW / ESPAN, y0 = EH * 0.6, k = 44;
+let ecgCv = null, ecgRefCv = null, vitalsAt = 0;
+const EW = 340, EH = 150, ERH = 112, ESPAN = 4, HEALTHY = '#30d158', REF = '#d9dee6'; // REF: neutral, so it never matches a condition's colour
+function drawECG(cv = ecgCv, fn = ecgAt, col = state.mode === 'disease' ? DISEASES[state.disease].c : HEALTHY, H = EH) {
+  const dpr = 2, g = cv.getContext('2d');
+  if (cv.width !== EW * dpr || cv.height !== H * dpr) { cv.width = EW * dpr; cv.height = H * dpr; }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, EW, H);
+  const pxs = EW / ESPAN, y0 = H * 0.6, k = 44;
   g.strokeStyle = 'rgba(255,90,110,.07)'; g.lineWidth = 1;
-  for (let i = 0; i <= ESPAN * 5; i++) { const x = Math.round(i * pxs * 0.2) + 0.5; g.strokeStyle = i % 5 ? 'rgba(255,90,110,.08)' : 'rgba(255,90,110,.17)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, EH); g.stroke(); }
-  for (let i = -6; i <= 6; i++) { const y = Math.round(y0 + i * k * 0.5) + 0.5; if (y < 0 || y > EH) continue; g.strokeStyle = i % 2 ? 'rgba(255,90,110,.08)' : 'rgba(255,90,110,.17)'; g.beginPath(); g.moveTo(0, y); g.lineTo(EW, y); g.stroke(); }
-  const D = DISEASES[state.disease], col = state.mode === 'disease' ? D.c : '#30d158';
+  for (let i = 0; i <= ESPAN * 5; i++) { const x = Math.round(i * pxs * 0.2) + 0.5; g.strokeStyle = i % 5 ? 'rgba(255,90,110,.08)' : 'rgba(255,90,110,.17)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let i = -6; i <= 6; i++) { const y = Math.round(y0 + i * k * 0.5) + 0.5; if (y < 0 || y > H) continue; g.strokeStyle = i % 2 ? 'rgba(255,90,110,.08)' : 'rgba(255,90,110,.17)'; g.beginPath(); g.moveTo(0, y); g.lineTo(EW, y); g.stroke(); }
   const baseT = Math.floor(sim.t / ESPAN) * ESPAN, cursor = (sim.t - baseT) / ESPAN * EW;
   g.strokeStyle = col; g.lineWidth = 1.8; g.lineJoin = 'round'; g.beginPath();
   let pen = false;
   for (let px = 0; px <= EW; px += 1) {
     let tt = baseT + px / EW * ESPAN;
     if (tt > sim.t) { tt -= ESPAN; if (tt + ESPAN - sim.t < 0.16) { pen = false; continue; } }
-    const y = clamp(y0 - ecgAt(tt) * k, 3, EH - 3);
+    const y = clamp(y0 - fn(tt) * k, 3, H - 3);
     if (pen) g.lineTo(px, y); else { g.moveTo(px, y); pen = true; }
   }
   g.stroke();
-  const yc = clamp(y0 - ecgAt(sim.t) * k, 3, EH - 3);
+  const yc = clamp(y0 - fn(sim.t) * k, 3, H - 3);
   g.fillStyle = '#fff'; g.shadowColor = col; g.shadowBlur = 10; g.beginPath(); g.arc(cursor, yc, 2.6, 0, TAU); g.fill(); g.shadowBlur = 0;
 }
 function updateVitals() {
   const hr = Math.round(measuredHR()), d = state.mode === 'disease' ? state.disease : null, ef = efOf(d, d ? state.severity : 0);
   const hrEl = $('#vHR'), efEl = $('#vEF'), rhEl = $('#vRh'); if (!hrEl) return;
+  const rh = $('#ecgRefHr'); if (rh) rh.textContent = `Normal · ${state.hr} bpm`;
   hrEl.innerHTML = `${hr}<small>bpm</small>`; hrEl.className = hr > 110 || hr < 45 ? 'bad' : hr > 100 || hr < 60 ? 'warn' : '';
   efEl.innerHTML = `${ef}<small>%</small>`; efEl.className = ef < 40 ? 'bad' : ef < 52 || ef > 70 ? 'warn' : '';
   rhEl.textContent = rhythmName(); rhEl.className = 'sm' + (sim.key === 'sinus' && !(d === 'block') ? '' : ' warn');
@@ -1255,6 +1266,8 @@ function diseaseExtras(D) {
         <div class="vitals"><div><b id="vHR">–</b><span>Heart rate</span></div><div><b id="vRh" class="sm">–</b><span>Rhythm</span></div><div><b id="vEF">–</b><span>Pumping (EF)</span></div></div>
         <canvas class="chart" id="ecgCv" width="${EW * 2}" height="${EH * 2}" aria-label="Live ECG trace"></canvas>
         <div class="ecg-meta"><span id="ecgLg"></span><span>25 mm/s · 10 mm/mV</span></div>
+        <canvas class="chart ecg-ref" id="ecgRefCv" width="${EW * 2}" height="${ERH * 2}" aria-label="Healthy ECG for comparison"></canvas>
+        <div class="ecg-meta"><span><i style="--lc:${REF}"></i>Healthy heart</span><span id="ecgRefHr"></span></div>
         <div class="callout">${ICONS.info}<span>${D.ecg}</span></div>
       </div></div>
       <div class="sec"><h3>Listen · Stethoscope</h3><div class="box">
@@ -1267,17 +1280,17 @@ function diseaseExtras(D) {
       </div></div>`;
 }
 function diseaseMount(D) {
-  ecgCv = $('#ecgCv'); hs.listen = 'd';
+  ecgCv = $('#ecgCv'); ecgRefCv = $('#ecgRefCv'); hs.listen = 'd';
   $('#playBtn').addEventListener('click', () => hsPlay(!hs.playing));
   const ls = $('#lisSeg'); ls.style.setProperty('--c', D.c); ls.classList.add('dis');
   segInit(ls, v => { hs.listen = v; ls.classList.toggle('dis', v === 'd'); if (hs.ctx) hs.hNext = hs.ctx.currentTime + 0.1; if (!hs.playing) hsPlay(true); });
 }
 function diseaseSync() {
   const D = DISEASES[state.disease], lg = $('#ecgLg');
-  if (lg) lg.innerHTML = `<i style="--lc:${state.mode === 'disease' ? D.c : '#30d158'}"></i>${state.mode === 'disease' ? (D.short || D.name) + ' · ' + stageOf(D, state.severity) : 'Healthy heart'}`;
+  if (lg) lg.innerHTML = `<i style="--lc:${state.mode === 'disease' ? D.c : HEALTHY}"></i>${state.mode === 'disease' ? (D.short || D.name) + ' · ' + stageOf(D, state.severity) : 'Healthy heart'}`;
   vitalsAt = 0;
 }
-function diseaseLeave() { if (hs.playing) hsPlay(false); ecgCv = null; }
+function diseaseLeave() { if (hs.playing) hsPlay(false); ecgCv = ecgRefCv = null; }
 function hudMetric(D) {
   const ef = efOf(state.disease, state.severity), hr = Math.round(state.mode === 'disease' ? measuredHR() : 72);
   return `<span class="iop ${ef < 40 || hr > 110 || hr < 45 ? 'high' : ef < 52 || hr > 100 || hr < 60 ? 'warn' : ''}">${hr} bpm · EF ${ef}%</span>`;
@@ -1384,6 +1397,7 @@ function organFrame(dt, time) {
   heartFrame(dt, time);
   if (ecgCv) {
     drawECG();
+    if (ecgRefCv) drawECG(ecgRefCv, ecgHealthyAt, REF, ERH);
     if (time - vitalsAt > 0.4) { vitalsAt = time; updateVitals(); if (state.mode === 'disease') updateHUD(); }
   }
 }
