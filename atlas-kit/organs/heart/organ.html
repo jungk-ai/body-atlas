@@ -1,0 +1,36 @@
+<!-- Heart Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+heart
+<!--@TITLE-->
+Heart Atlas — Interactive 3D Heart Anatomy
+<!--@NAME-->
+Heart Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human heart
+<!--@ICON-->
+<path d="M12 20.5s-8.5-5-8.5-11.2A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.2-8.5 11.2Z"/><path d="M3.9 12.6h4.2l1.6-2.9 2.4 5.3 1.6-2.4h6.3"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the heart — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one has a live ECG and heart sounds.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Whole heart"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="section" title="Four-chamber section"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/><path d="M12 8.5V19M5 11.5h14" stroke-linecap="round"/></svg><span class="t t2">Section</span></button>
+    <button data-v="valves" title="Valves seen from above"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l7.4 4.25M12 12l-7.4 4.25"/></svg><span class="t t2">Valves</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Heart rate · Normal rhythm</h4>
+  <div class="light-row">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h4l2-5 3.5 10 2-5h7.5"/></svg>
+    <input type="range" id="hrRange" min="0" max="100" value="23" aria-label="Heart rate">
+    <span class="pitch-val" id="hrVal">72 bpm</span>
+  </div>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human heart for educators, medical students, clinical trainers and curious learners. Watch it beat, follow blood through all four chambers, see the electrical system fire, and compare healthy and diseased hearts with a live ECG and heart sounds.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span><b>Section</b> opens all four chambers · <b>Valves</b> looks down on the four valves</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>📈</i><span>Read the <b>live ECG</b> and press play to <b>listen</b> with a virtual stethoscope</span></div>
+      <div><i>❤️</i><span>Open <b>Layers</b> to show blood flow, wiring and vessels, or change the <b>heart rate</b></span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. If you think someone is having a heart attack, call your local emergency number. Anatomy is simplified; colors follow the textbook convention (red = oxygen-rich, blue = oxygen-poor). ECGs and heart sounds are illustrative approximations.</p>
+<!--@EXTRA_HTML-->

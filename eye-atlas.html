@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Eye Atlas — Interactive 3D Eye Anatomy</title>
+<style>
+:root{
+  --text:#f5f5f7; --text2:rgba(235,235,245,.66); --text3:rgba(235,235,245,.38);
+  --glass:rgba(30,30,34,.58); --stroke:rgba(255,255,255,.10);
+  --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.18);
+  --accent:#0a84ff; --red:#ff453a; --orange:#ff9f0a; --green:#30d158; --yellow:#ffd60a; --purple:#bf5af2;
+  --ease:cubic-bezier(.32,.72,0,1);
+  --panel-w:360px; --sheet:46vh;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Inter,"Segoe UI",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--text);overflow:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#stage{position:fixed;inset:0;background:radial-gradient(110% 85% at 60% 42%,#1e2533 0%,#0c0f15 52%,#000 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);border:1px solid var(--stroke);box-shadow:0 12px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+
+/* ---------- header ---------- */
+#top{position:fixed;top:16px;left:16px;right:16px;height:52px;display:flex;align-items:center;gap:12px;z-index:20;pointer-events:none}
+#top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;height:52px;padding:0 10px 0 8px;border-radius:18px;width:var(--panel-w)}
+.brand-mark{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#3a8dff,#0a52d6);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(10,132,255,.35);flex:none}
+.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}
+.brand-text b{font-size:16px;letter-spacing:-.01em}
+.brand-text small{font-size:12px;color:var(--text2)}
+.icon-btn{width:36px;height:36px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--text2);transition:background .2s,color .2s,transform .15s;flex:none}
+.icon-btn:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.icon-btn:active{transform:scale(.9)}
+.top-center{flex:1;display:flex;justify-content:center}
+.mode-wrap{padding:4px;border-radius:14px}
+#aboutBtn{width:44px;height:44px;border-radius:50%}
+
+/* ---------- segmented ---------- */
+.seg{position:relative;display:grid;grid-template-columns:repeat(var(--n,2),1fr);background:var(--fill2);border-radius:10px;padding:2px;--i:0;user-select:none}
+.seg-thumb{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n,2));border-radius:8px;background:rgba(99,99,102,.85);box-shadow:0 3px 8px rgba(0,0,0,.25),0 0 0 .5px rgba(255,255,255,.08);transform:translateX(calc(var(--i)*100%));transition:transform .42s var(--ease),background .3s}
+.seg button{position:relative;z-index:1;border:0;background:none;padding:7px 14px;font-size:13px;font-weight:600;letter-spacing:-.005em;color:var(--text2);cursor:pointer;white-space:nowrap;transition:color .25s;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button.on{color:var(--text)}
+#modeSeg{min-width:236px}
+#modeSeg.disease .seg-thumb{background:linear-gradient(180deg,#ff5a4e,#e0352b)}
+#modeSeg button{padding:8px 18px;font-size:14px}
+
+/* ---------- panel ---------- */
+#panel{position:fixed;left:16px;top:80px;bottom:16px;width:var(--panel-w);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;z-index:10;transition:transform .55s var(--ease),opacity .4s}
+body.panel-hidden #panel{transform:translateX(calc(-100% - 24px));opacity:0;pointer-events:none}
+.grabber{display:none;justify-content:center;align-items:center;height:26px;flex:none;cursor:grab;touch-action:none}
+.grabber span{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.28)}
+.pages{position:relative;flex:1;min-height:0;overflow:hidden}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;transition:transform .5s var(--ease),opacity .35s}
+.page.detail{transform:translateX(104%)}
+.pages.pushed .root{transform:translateX(-30%);opacity:0;pointer-events:none}
+.pages.pushed .detail{transform:none}
+.page-head{flex:none;padding:14px 14px 8px}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px 14px 28px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.hidden{display:none!important}
+.search{position:relative;margin:10px 0 2px}
+.search input{width:100%;height:36px;border-radius:10px;border:0;background:var(--fill2);color:var(--text);padding:0 12px 0 34px;font:inherit;font-size:15px;outline:none}
+.search input::placeholder{color:var(--text3)}
+.search svg{position:absolute;left:10px;top:9px;color:var(--text3)}
+.group-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:20px 8px 8px}
+.list{background:rgba(255,255,255,.045);border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.04)}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer;position:relative;transition:background .2s}
+.row+.row::before{content:"";position:absolute;top:0;left:50px;right:0;height:1px;background:rgba(255,255,255,.07)}
+.row:hover{background:rgba(255,255,255,.05)}
+.row.active{background:rgba(10,132,255,.20)}
+.row-ico{width:28px;height:28px;border-radius:8px;flex:none;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),transparent 55%),var(--c);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}
+.row-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-title{font-size:15px;font-weight:500;letter-spacing:-.01em}
+.row-sub{font-size:12.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{color:var(--text3);flex:none}
+.empty{color:var(--text3);text-align:center;padding:30px 0;font-size:14px}
+
+.card{display:flex;gap:14px;align-items:flex-start;width:100%;text-align:left;border:1px solid rgba(255,255,255,.06);padding:16px;border-radius:18px;cursor:pointer;margin-top:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,transparent),rgba(255,255,255,.035) 70%);transition:transform .2s var(--ease),border-color .2s}
+.card:hover{border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+.card:active{transform:scale(.98)}
+.card.active{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset}
+.card-ico{width:46px;height:46px;border-radius:14px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 30%,rgba(0,0,0,.3));color:var(--c)}
+.card h4{margin:0 0 3px;font-size:16px;letter-spacing:-.01em}
+.card p{margin:0;font-size:13px;color:var(--text2);line-height:1.35}
+.card .tag{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);padding:3px 8px;border-radius:999px}
+.intro-note{font-size:13px;color:var(--text2);line-height:1.45;margin:14px 4px 4px}
+
+/* ---------- detail ---------- */
+.detail-head{display:flex;align-items:center;gap:6px;padding:12px 10px 4px}
+.back{display:flex;align-items:center;gap:2px;border:0;background:none;color:var(--accent);font-size:16px;cursor:pointer;padding:6px 8px;border-radius:10px}
+.back:hover{background:rgba(10,132,255,.1)}
+.head-title{flex:1;text-align:center;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;margin-right:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-head.scrolled .head-title{opacity:1}
+.eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--c,var(--accent));margin:6px 2px 4px}
+.d-title{font-size:30px;font-weight:700;letter-spacing:-.025em;margin:0 2px;line-height:1.1}
+.lede{font-size:16px;color:var(--text2);margin:8px 2px 0;line-height:1.4}
+.sec{margin-top:22px}
+.sec h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:0 4px 8px}
+.sec p{font-size:15px;line-height:1.5;margin:0 4px;color:rgba(245,245,247,.9)}
+.box{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.05);border-radius:16px;padding:14px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.05);border-radius:14px;padding:11px 12px}
+.fact b{display:block;font-size:15px;letter-spacing:-.01em;line-height:1.25}
+.fact span{display:block;font-size:11.5px;color:var(--text3);margin-top:3px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06)}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.4;padding:7px 2px}
+.checks li i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 25%,transparent);color:var(--c);margin-top:1px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:14px;padding:13px 16px;font-size:15px;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;transition:transform .15s,filter .2s}
+.btn:hover{filter:brightness(1.1)}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:rgba(255,255,255,.08);color:var(--text)}
+.btn.tinted{background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
+.sev-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 2px}
+.sev-stage{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.sev-val{font-size:13px;color:var(--text3);font-variant-numeric:tabular-nums}
+.sev-ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin:0 2px;font-weight:500}
+.compare-row{display:flex;gap:8px;margin-top:12px}
+.compare-row .btn{padding:10px}
+.callout{display:flex;gap:10px;font-size:13px;line-height:1.4;color:var(--text2);margin-top:10px}
+.callout svg{flex:none;color:var(--c);margin-top:1px}
+
+/* vision simulator */
+.vision{position:relative;width:100%;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#111;touch-action:none;cursor:ew-resize;user-select:none;--x:50%}
+.vision canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vision .v-aff{clip-path:inset(0 0 0 var(--x))}
+.v-line{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 10px rgba(0,0,0,.5)}
+.v-knob{position:absolute;top:50%;left:var(--x);width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(255,255,255,.95);box-shadow:0 4px 14px rgba(0,0,0,.4);display:grid;place-items:center;color:#1c1c1e}
+.v-tag{position:absolute;top:10px;font-size:11px;font-weight:700;letter-spacing:.03em;padding:4px 9px;border-radius:999px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);pointer-events:none}
+.v-tag.l{left:10px}.v-tag.r{right:10px}
+.v-cap{font-size:12.5px;color:var(--text3);margin:8px 4px 0;line-height:1.4}
+
+.v-expand{position:absolute;right:10px;bottom:10px;width:34px;height:34px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:transform .15s,background .2s;z-index:2}
+.v-expand:hover{background:rgba(0,0,0,.75)}
+.v-expand:active{transform:scale(.9)}
+.v-cap a{color:var(--c,var(--accent));text-decoration:none;font-weight:600}
+#vModal{padding:16px;background:rgba(0,0,0,.72)}
+.vb-card{width:min(1180px,100%);max-height:100%;overflow:auto;border-radius:26px;padding:18px 20px 14px;background:rgba(30,30,34,.9);transform:translateY(16px) scale(.97);transition:transform .45s var(--ease)}
+#vModal.open .vb-card{transform:none}
+.vb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.vb-title{margin:0;font-size:24px;letter-spacing:-.02em}
+.vb-close{background:rgba(255,255,255,.1);color:var(--text)}
+.vision.big{width:min(100%,calc((100vh - 250px) * 1.6));margin:0 auto;border-radius:18px;outline:none}
+.vision.big:focus-visible{box-shadow:0 0 0 3px var(--accent)}
+.vision.big .v-knob{width:44px;height:44px;margin:-22px 0 0 -22px}
+.vision.big .v-tag{font-size:13px;padding:6px 12px;top:14px}
+.vision.big .v-tag.l{left:14px}.vision.big .v-tag.r{right:14px}
+.vb-foot{display:flex;align-items:center;gap:16px;margin:14px auto 0;max-width:720px}
+.vb-sev{flex:1}
+.vb-stage{font-size:15px;font-weight:600;margin-bottom:2px}
+.vb-corr{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);padding:0 16px;flex:none}
+.vb-corr::before{content:"";width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35)}
+.vb-corr.on::before{background:var(--c);box-shadow:0 0 8px var(--c)}
+.vb-corr.on{background:color-mix(in srgb,var(--c) 30%,transparent);color:var(--c)}
+#vbNote{text-align:center}
+.vb-rotate{display:none;text-align:center;font-size:12.5px;color:var(--text3);margin:8px 0 0}
+@media (max-width:760px) and (orientation:portrait){ .vb-rotate{display:block} }
+@media (max-height:520px){ #vModal{padding:8px} .vb-card{padding:10px 14px 8px} .vb-head{margin-bottom:6px} .vb-head .eyebrow{display:none} .vb-title{font-size:16px} .vision.big{width:min(100%,calc((100vh - 128px) * 1.6))} .vb-foot{flex-direction:row!important;margin-top:6px} #vbNote{display:none} }
+@media (max-width:760px){ .vb-card{padding:14px 12px 10px;border-radius:22px} .vb-title{font-size:20px} .vision.big{width:100%} .vb-foot{flex-direction:column;align-items:stretch;gap:8px} }
+
+/* IOP gauge */
+.gauge{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#30d158 0%,#30d158 45%,#ffd60a 60%,#ff453a 85%);margin:14px 2px 6px}
+.gauge .band{position:absolute;top:-4px;bottom:-4px;border:1.5px dashed rgba(255,255,255,.55);border-radius:6px}
+.gauge .needle{position:absolute;top:-6px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.4);transition:left .1s linear}
+.gauge-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--text3)}
+.iop-num{font-size:34px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.iop-num small{font-size:14px;color:var(--text2);font-weight:500;margin-left:4px}
+
+/* quiz */
+.quiz-hero{text-align:center;padding:26px 10px 8px}
+.quiz-hero .big{width:72px;height:72px;border-radius:22px;margin:0 auto 14px;display:grid;place-items:center;background:linear-gradient(145deg,#5e5ce6,#bf5af2);box-shadow:0 10px 30px rgba(94,92,230,.4)}
+.quiz-hero h3{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}
+.quiz-hero p{color:var(--text2);font-size:14.5px;line-height:1.45;margin:0 0 18px}
+.progress{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 4px 16px}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5e5ce6,#bf5af2);border-radius:3px;transition:width .5s var(--ease)}
+.q-count{font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin:12px 4px 0}
+.q-prompt{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:4px 4px 4px;line-height:1.15}
+.q-prompt em{font-style:normal;background:linear-gradient(90deg,#8e8cff,#da8fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.q-sub{font-size:14px;color:var(--text2);margin:4px 4px 18px}
+.q-actions{display:flex;gap:8px}
+.score-ring{width:120px;height:120px;margin:10px auto 14px;position:relative}
+.score-ring svg{transform:rotate(-90deg)}
+.score-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;letter-spacing:-.02em}
+
+/* ---------- dock ---------- */
+#dock{position:fixed;bottom:20px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;border-radius:999px;z-index:12;transition:left .55s var(--ease),bottom .45s var(--ease)}
+body.panel-hidden #dock,body.panel-hidden #hud,body.panel-hidden #toast,body.panel-hidden #layers{left:50%}
+.dock-btn{height:40px;min-width:40px;padding:0 10px;border-radius:999px;border:0;background:transparent;color:var(--text);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;transition:background .2s,transform .15s,color .2s}
+.dock-btn:hover{background:rgba(255,255,255,.08)}
+.dock-btn.on{background:rgba(255,255,255,.17)}
+.dock-btn:active{transform:scale(.92)}
+.dock-sep{width:1px;height:24px;background:rgba(255,255,255,.12);margin:0 3px}
+#cutSeg{background:rgba(118,118,128,.16);border-radius:999px}
+#cutSeg .seg-thumb{border-radius:999px}
+#cutSeg button{padding:8px 12px;font-size:13px}
+
+/* layers popover */
+#layers{position:fixed;bottom:80px;left:calc(50% + (var(--panel-w) + 16px)/2);width:300px;border-radius:22px;padding:8px 6px;z-index:13;transform:translateX(-50%) translateY(10px) scale(.96);opacity:0;pointer-events:none;transition:transform .35s var(--ease),opacity .25s,left .55s var(--ease),bottom .45s var(--ease);transform-origin:50% 100%}
+#layers.open{opacity:1;transform:translateX(-50%);pointer-events:auto}
+#layers h4{margin:8px 12px 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3)}
+.tog{display:flex;align-items:center;gap:10px;padding:7px 12px;font-size:15px}
+.tog .sw-dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.tog label.name{flex:1}
+.switch{position:relative;width:46px;height:28px;flex:none}
+.switch input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;border-radius:28px;background:rgba(120,120,128,.36);transition:background .25s}
+.switch span::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.25);transition:transform .32s var(--ease)}
+.switch input:checked+span{background:var(--green)}
+.switch input:checked+span::after{transform:translateX(18px)}
+.light-row{display:flex;align-items:center;gap:10px;padding:4px 12px 10px;color:var(--text2)}
+
+/* range */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0;cursor:pointer;--p:50%;--c2:var(--accent)}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:linear-gradient(90deg,var(--c2) var(--p),rgba(255,255,255,.16) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10.5px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08);transition:transform .15s}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.1)}
+input[type=range]::-moz-range-track{height:5px;border-radius:5px;background:rgba(255,255,255,.16)}
+input[type=range]::-moz-range-progress{height:5px;border-radius:5px;background:var(--c2)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+
+/* HUD / toast / tooltip / labels */
+#hud{position:fixed;top:84px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%) translateY(-8px);opacity:0;pointer-events:none;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 12px;border-radius:999px;font-size:13.5px;font-weight:600;z-index:11;transition:opacity .3s,transform .4s var(--ease),left .55s var(--ease);white-space:nowrap;max-width:calc(100vw - 32px)}
+#hud.show{opacity:1;transform:translateX(-50%)}
+#hud .dot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);flex:none}
+#hud .sub{color:var(--text2);font-weight:500}
+#hud .iop{display:flex;align-items:center;gap:6px;padding-left:10px;border-left:1px solid rgba(255,255,255,.15);font-variant-numeric:tabular-nums}
+#hud .iop.high{color:#ff6961}
+#toast{position:fixed;top:136px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%) translateY(-10px) scale(.95);opacity:0;padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:30;pointer-events:none;transition:opacity .25s,transform .4s var(--ease),left .55s var(--ease);display:flex;gap:8px;align-items:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.ok{background:rgba(48,209,88,.92);color:#04230d}
+#toast.bad{background:rgba(255,159,10,.94);color:#2b1a00}
+#tip{position:fixed;left:0;top:0;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:600;pointer-events:none;opacity:0;z-index:15;transition:opacity .15s;white-space:nowrap}
+#tip.show{opacity:1}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;display:flex;align-items:center;pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .35s;will-change:transform}
+.lbl.vis{opacity:1}
+.lbl.off{pointer-events:none}
+.lbl i{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18),0 1px 4px rgba(0,0,0,.6);flex:none}
+.lbl b{width:16px;height:1px;background:rgba(255,255,255,.55);margin-top:-4.5px}
+.lbl span{margin-top:-4.5px;font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;background:rgba(24,24,28,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);white-space:nowrap;transform:translateY(-50%);transition:background .2s}
+.lbl span{transform:none;line-height:1.2}
+.lbl:hover span{background:rgba(60,60,67,.8)}
+.lbl.left{flex-direction:row-reverse}
+.lbl.left i{margin:-4.5px -4.5px 0 0}
+.lbl.sel i{background:var(--accent);box-shadow:0 0 0 4px rgba(10,132,255,.35)}
+.lbl.sel span{background:var(--accent);border-color:transparent}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .3s}
+.modal.open{opacity:1;pointer-events:auto}
+.modal-card{width:min(520px,100%);max-height:calc(100% - 20px);overflow:auto;border-radius:26px;padding:26px 24px 20px;transform:translateY(16px) scale(.97);transition:transform .45s var(--ease);background:rgba(36,36,40,.86)}
+.modal.open .modal-card{transform:none}
+.modal-card h2{margin:0 0 6px;font-size:24px;letter-spacing:-.02em}
+.modal-card p{color:var(--text2);line-height:1.5;font-size:15px;margin:0 0 14px}
+.howto{display:grid;gap:10px;margin:16px 0}
+.howto div{display:flex;gap:12px;align-items:center;font-size:14.5px}
+.howto i{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;flex:none;font-style:normal}
+.disclaimer{font-size:12.5px!important;color:var(--text3)!important;border-top:1px solid rgba(255,255,255,.08);padding-top:12px;margin-top:6px!important}
+
+/* loader */
+#loader{position:fixed;inset:0;z-index:50;background:#000;display:grid;place-items:center;transition:opacity .8s,visibility .8s}
+#loader.done{opacity:0;visibility:hidden}
+.ld{text-align:center}
+.ld-mark{width:76px;height:76px;border-radius:24px;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(145deg,#3a8dff,#0a52d6);box-shadow:0 14px 40px rgba(10,132,255,.4);animation:breathe 2s ease-in-out infinite}
+.ld h1{font-size:22px;margin:0;letter-spacing:-.02em}
+.ld p{color:var(--text3);font-size:13px;margin:6px 0 18px}
+.ld-bar{width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);margin:0 auto;overflow:hidden}
+.ld-bar i{display:block;height:100%;width:40%;border-radius:2px;background:#fff;animation:slide 1.2s var(--ease) infinite}
+@keyframes breathe{50%{transform:scale(1.06)}}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){:root{--panel-w:320px}}
+@media (max-width:760px){
+  #top{top:max(10px,env(safe-area-inset-top));left:10px;right:10px;height:46px;gap:8px}
+  .brand{width:auto;height:46px;padding:0 10px 0 6px;border-radius:16px}
+  .brand-mark{width:32px;height:32px;border-radius:10px}
+  .brand-text small,#panelToggle{display:none}
+  .brand-text b{font-size:15px}
+  .top-center{justify-content:flex-end}
+  #modeSeg{min-width:0}
+  #modeSeg button{padding:7px 11px;font-size:13px}
+  #aboutBtn{width:40px;height:40px}
+  #panel{left:0;right:0;bottom:0;top:auto;width:auto;height:var(--sheet);border-radius:24px 24px 0 0;border-bottom:0;transition:height .45s var(--ease)}
+  #panel.dragging{transition:none}
+  .grabber{display:flex}
+  .page-head{padding-top:2px}
+  #dock{left:50%!important;bottom:calc(var(--sheet) + 10px);padding:5px}
+  #panel.dragging~#dock{transition:none}
+  .dock-btn .t{display:none}
+  #cutSeg button{padding:7px 10px}
+  #layers{left:50%!important;bottom:calc(var(--sheet) + 66px);width:min(300px,calc(100vw - 24px))}
+  #hud{top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:50%!important;font-size:12.5px}
+  #toast{top:calc(max(10px,env(safe-area-inset-top)) + 100px);left:50%!important}
+  .d-title{font-size:26px}
+  .lbl span{font-size:11px;padding:3px 7px}
+}
+@media (max-width:380px){ #cutSeg .t2{display:none} }
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-label="Interactive 3D model of the human eye" tabindex="0"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+</div>
+<div id="tip" class="glass"></div>
+
+<header id="top">
+  <div class="brand glass">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.6" fill="#fff"/><circle cx="13.2" cy="10.8" r="1.1" fill="#0a52d6"/></svg>
+    </div>
+    <div class="brand-text"><b>Eye Atlas</b><small>Interactive 3D Anatomy</small></div>
+    <button class="icon-btn" id="panelToggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></svg>
+    </button>
+  </div>
+  <div class="top-center">
+    <div class="mode-wrap glass">
+      <div class="seg" id="modeSeg" role="tablist" aria-label="Organ state">
+        <div class="seg-thumb"></div>
+        <button data-v="normal" class="on" role="tab">Normal</button>
+        <button data-v="disease" role="tab">Diseased</button>
+      </div>
+    </div>
+  </div>
+  <button class="icon-btn glass" id="aboutBtn" aria-label="About and help" title="About & help">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<div id="hud" class="glass" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<aside id="panel" class="glass" aria-label="Explorer">
+  <div class="grabber" id="grabber" aria-label="Resize panel"><span></span></div>
+  <div class="pages" id="pages">
+    <section class="page root">
+      <div class="page-head">
+        <div class="seg" id="tabSeg" role="tablist" aria-label="Sections">
+          <div class="seg-thumb"></div>
+          <button data-v="anatomy" class="on">Anatomy</button>
+          <button data-v="conditions">Conditions</button>
+          <button data-v="quiz">Quiz</button>
+        </div>
+      </div>
+      <div class="scroll" id="tab-anatomy">
+        <div class="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Search structures" autocomplete="off" aria-label="Search structures">
+        </div>
+        <div id="anatomyList"></div>
+      </div>
+      <div class="scroll hidden" id="tab-conditions">
+        <p class="intro-note">Select a condition to see how it changes the eye — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare.</p>
+        <div id="conditionList"></div>
+      </div>
+      <div class="scroll hidden" id="tab-quiz"></div>
+    </section>
+    <section class="page detail" aria-live="polite">
+      <div class="page-head detail-head" id="detailHead">
+        <button class="back" id="backBtn"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Back</button>
+        <span class="head-title" id="headTitle"></span>
+      </div>
+      <div class="scroll" id="detailBody"></div>
+    </section>
+  </div>
+</aside>
+
+<nav id="dock" class="glass" aria-label="View controls">
+  <div class="seg" id="cutSeg" aria-label="Cutaway">
+    <div class="seg-thumb"></div>
+    <button data-v="none" title="Whole eye"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" /></svg><span class="t t2">Whole</span></button>
+    <button data-v="section" title="Cross-section"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3.5a8.5 8.5 0 0 0 0 17Z" fill="currentColor" fill-opacity=".25"/><circle cx="12" cy="12" r="8.5"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg><span class="t t2">Section</span></button>
+    <button data-v="cup" title="Eye cup — front removed"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3.5 9a8.5 8.5 0 0 0 17 0Z" fill="currentColor" fill-opacity=".25"/><path d="M3.5 9h17"/></svg><span class="t t2">Eye cup</span></button>
+  </div>
+  <div class="dock-sep"></div>
+  <button class="dock-btn on" id="labelsBtn" title="Labels" aria-pressed="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 12.6V4.5A1.5 1.5 0 0 1 4.5 3h8.1a1.5 1.5 0 0 1 1 .44l7 7a1.5 1.5 0 0 1 0 2.12l-8.1 8.1a1.5 1.5 0 0 1-2.12 0l-7-7A1.5 1.5 0 0 1 3 12.6Z"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></svg><span class="t">Labels</span></button>
+  <button class="dock-btn" id="rotateBtn" title="Auto-rotate" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+  <button class="dock-btn" id="layersBtn" title="Layers & pupil" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5" opacity=".6"/></svg></button>
+  <button class="dock-btn" id="resetBtn" title="Reset view"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8.5 8.5 0 1 1-.5 5"/><path d="M4 4v5h5"/></svg></button>
+</nav>
+
+<div id="layers" class="glass" role="dialog" aria-label="Layers">
+  <h4>Layers</h4>
+  <div id="layerList"></div>
+  <h4>Light level · Pupil</h4>
+  <div class="light-row">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>
+    <input type="range" id="lightRange" min="0" max="100" value="55" aria-label="Light level">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  </div>
+</div>
+
+<div class="modal" id="vModal" role="dialog" aria-modal="true" aria-labelledby="vbTitle">
+  <div class="vb-card glass">
+    <div class="vb-head">
+      <div><div class="eyebrow">How the patient sees</div><h2 id="vbTitle" class="vb-title"></h2></div>
+      <button class="icon-btn vb-close" id="vbClose" aria-label="Close enlarged view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="vision big" id="visionBig" tabindex="0" aria-label="Vision comparison; use arrow keys to move the divider"><canvas class="v-h"></canvas><canvas class="v-aff"></canvas><div class="v-line"></div><div class="v-knob"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg></div><span class="v-tag l">Healthy</span><span class="v-tag r" id="vbTagR"></span></div>
+    <div class="vb-foot">
+      <div class="vb-sev"><div class="vb-stage" id="vbStage"></div><input type="range" id="vbRange" min="0" max="100" aria-label="Severity"></div>
+      <button class="dock-btn vb-corr" id="vbCorr" aria-pressed="false">Corrective lens</button>
+    </div>
+    <p class="v-cap" id="vbNote"></p>
+    <p class="vb-rotate">Tip: turn your phone sideways for a larger view.</p>
+  </div>
+</div>
+
+<div class="modal" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <div class="modal-card glass">
+    <h2 id="aboutTitle">Eye Atlas</h2>
+    <p>An interactive 3D model of the human eye for educators, medical students, clinical trainers and curious learners. Explore each structure, compare healthy and diseased eyes, and see how conditions change what a patient sees.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span>Use <b>Section</b> and <b>Eye cup</b> to look inside</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>👁️</i><span>Drag the <b>vision simulator</b> divider to compare views</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Anatomy is simplified and some features are enlarged for clarity. Vision simulations are approximations.</p>
+    <button class="btn" id="aboutClose">Get started</button>
+  </div>
+</div>
+
+<div id="loader"><div class="ld">
+  <div class="ld-mark"><svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.6" fill="#fff"/><circle cx="13.2" cy="10.8" r="1.1" fill="#0a52d6"/></svg></div>
+  <h1>Eye Atlas</h1><p id="ldMsg">Preparing the 3D model…</p><div class="ld-bar"><i></i></div>
+</div></div>
+
+<script>
+// Fallback if the 3D engine cannot load (offline, blocked CDN, very old browser)
+setTimeout(function(){ if(!window.__eyeReady){ var m=document.getElementById('ldMsg'); if(m) m.innerHTML='Still loading… If this persists, check your internet connection<br>or open this page in an up-to-date browser.'; } }, 9000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* =====================================================================
+   Helpers
+   ===================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
+function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const isMobile = () => matchMedia('(max-width: 760px)').matches;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* =====================================================================
+   Content
+   ===================================================================== */
+const PARTS = {
+  cornea: { name: 'Cornea', group: 'Outer layer', c: '#64d2ff', tag: `The eye's clear front window`,
+    about: `A transparent, avascular dome of precisely ordered collagen that covers the iris and pupil. It is the first — and strongest — focusing surface of the eye.`,
+    fn: `Bends (refracts) incoming light toward the lens and retina, supplying roughly two-thirds of the eye's total focusing power. A smooth tear film over its surface is essential for a sharp image.`,
+    clin: `Corneal abrasions are one of the most common eye injuries. Keratoconus thins the cornea into a cone shape. Refractive surgery such as LASIK reshapes the cornea to correct vision.`,
+    facts: [['≈ 43 D', 'Focusing power'], ['≈ 0.55 mm', 'Central thickness'], ['None', 'Blood vessels'], ['Very high', 'Nerve density']],
+    view: 'front', cut: null },
+  sclera: { name: 'Sclera', group: 'Outer layer', c: '#d1d1d6', tag: 'The tough white outer coat',
+    about: `Dense, opaque connective tissue that forms about five-sixths of the eye's outer wall. It joins the cornea at the limbus and the optic nerve sheath at the back.`,
+    fn: `Holds the eye's shape against internal pressure, protects the delicate inner layers, and anchors the extraocular muscles.`,
+    clin: `Scleritis causes severe, boring pain and is often linked to autoimmune disease. A yellow sclera (scleral icterus) is an early sign of jaundice.`,
+    facts: [['0.3–1.0 mm', 'Thickness'], ['≈ 5/6', 'Of outer wall'], ['Collagen', 'Main component'], ['Limbus', 'Junction w/ cornea']],
+    view: 'hero', cut: null },
+  iris: { name: 'Iris', group: 'Middle layer · Uvea', c: '#c08a42', tag: 'The colored diaphragm',
+    about: `A pigmented, muscular ring suspended in front of the lens. Eye color depends on the amount of melanin in its stroma.`,
+    fn: `Controls how much light reaches the retina by resizing the pupil: the sphincter pupillae (parasympathetic) constricts it; the dilator pupillae (sympathetic) widens it.`,
+    clin: `Unequal pupils (anisocoria) can signal nerve injury. Iritis (anterior uveitis) causes pain, light sensitivity and redness around the cornea.`,
+    facts: [['≈ 12 mm', 'Diameter'], ['CN III', 'Constrictor nerve'], ['Sympathetic', 'Dilator supply'], ['Melanin', 'Sets color']],
+    view: 'front', cut: null },
+  pupil: { name: 'Pupil', group: 'Optics & fluids', c: '#8e8e93', tag: 'The adjustable aperture',
+    about: `The opening in the center of the iris. It looks black because light entering the eye is absorbed by the retina and choroid.`,
+    fn: `Regulates light entry and depth of focus. Open <b>Layers</b> and drag the <b>Light level</b> slider to watch the pupillary light reflex.`,
+    clin: `The pupillary light reflex is a key part of every neurological exam. A relative afferent pupillary defect (RAPD) points to optic nerve or severe retinal disease.`,
+    facts: [['≈ 2–8 mm', 'Diameter range'], ['Miosis', 'In bright light'], ['Mydriasis', 'In dim light'], ['Red reflex', 'Seen in photos']],
+    view: 'front', cut: null },
+  lens: { name: 'Lens', group: 'Optics & fluids', c: '#9fd3ff', tag: 'The fine-focus element', related: 'cataract',
+    about: `A transparent, biconvex structure held behind the iris by thousands of zonular fibers. It has no blood supply or nerves and keeps growing throughout life.`,
+    fn: `Fine-tunes focus by changing shape (accommodation). When the ciliary muscle contracts, the zonules slacken and the lens rounds up for near vision.`,
+    clin: `Clouding of the lens is a cataract. Age-related stiffening causes presbyopia — trouble focusing up close, usually starting in the 40s.`,
+    facts: [['≈ 20 D', 'Focusing power'], ['≈ 9–10 mm', 'Diameter'], ['None', 'Blood supply'], ['Lifelong', 'Growth']],
+    view: 'anterior', cut: 'section' },
+  ciliary: { name: 'Ciliary Body', group: 'Middle layer · Uvea', c: '#ff8a65', tag: 'Focus muscle & fluid factory', related: 'glaucoma',
+    about: `A ring of smooth muscle and folded epithelium (the ciliary processes) behind the iris, linking the iris to the choroid. Fine zonular fibers connect it to the lens.`,
+    fn: `Its epithelium secretes aqueous humor, and its muscle changes lens shape through the zonules to focus at different distances.`,
+    clin: `Several glaucoma drugs (beta-blockers, carbonic anhydrase inhibitors) lower pressure by reducing aqueous production here. Cycloplegic drops relax it for eye exams.`,
+    facts: [['≈ 2–3 µL/min', 'Aqueous output'], ['CN III', 'Muscle nerve'], ['Zonules', 'Link to lens'], ['Uvea', 'Tissue layer']],
+    view: 'anterior', cut: 'section' },
+  aqueous: { name: 'Aqueous Humor', group: 'Optics & fluids', c: '#5ac8fa', tag: `The eye's circulating fluid`, related: 'glaucoma',
+    about: `A clear, watery fluid that fills the chambers in front of the lens. The glowing particles in the model trace its path.`,
+    fn: `Nourishes the avascular cornea and lens and maintains intraocular pressure. It flows from the ciliary body, through the pupil, and drains at the angle.`,
+    clin: `When drainage can't keep up with production, intraocular pressure rises — the most important modifiable risk factor for glaucoma.`,
+    facts: [['10–21 mmHg', 'Normal pressure'], ['≈ 250 µL', 'Volume'], ['≈ 100 min', 'Turnover'], ['Ciliary body', 'Source']],
+    view: 'anterior', cut: 'section' },
+  angle: { name: 'Drainage Angle', group: 'Optics & fluids', c: '#ffd60a', tag: `Trabecular meshwork & Schlemm's canal`, related: 'glaucoma',
+    about: `The angle where the iris meets the cornea. A sponge-like trabecular meshwork here filters aqueous humor into Schlemm's canal and on into the veins.`,
+    fn: `Provides the main (conventional) outflow route for aqueous humor, keeping eye pressure stable.`,
+    clin: `Increased resistance in the meshwork underlies open-angle glaucoma. If the iris physically blocks the angle, angle-closure glaucoma can develop — sometimes as an emergency.`,
+    facts: [['Most', 'Of outflow'], ['Gonioscopy', 'How it is examined'], ['Schlemm', 'Collecting canal'], ['SLT', 'Laser target']],
+    view: 'anterior', cut: 'section' },
+  vitreous: { name: 'Vitreous Body', group: 'Optics & fluids', c: '#9ad0ff', tag: 'The clear gel that fills the eye', related: 'rd',
+    about: `A transparent gel — about 99% water held in a scaffold of collagen and hyaluronic acid — filling the space between the lens and retina.`,
+    fn: `Maintains the eye's round shape, transmits light to the retina, and cushions the inner structures.`,
+    clin: `With age the gel liquefies and can separate from the retina (posterior vitreous detachment), causing floaters and occasionally a retinal tear.`,
+    facts: [['≈ 80%', 'Of eye volume'], ['≈ 4 mL', 'Volume'], ['≈ 99%', 'Water'], ['Floaters', 'Common symptom']],
+    view: 'side', cut: 'section' },
+  choroid: { name: 'Choroid', group: 'Middle layer · Uvea', c: '#c0392b', tag: 'The vascular nourishing layer', related: 'amd',
+    about: `A dense, pigmented network of blood vessels sandwiched between the sclera and the retina.`,
+    fn: `Supplies oxygen and nutrients to the outer retina, including the photoreceptors. Its pigment absorbs stray light.`,
+    clin: `Abnormal choroidal vessels growing beneath the retina (choroidal neovascularization) are the hallmark of wet macular degeneration.`,
+    facts: [['Very high', 'Blood flow'], ['Outer retina', 'Supplies'], ['Uvea', 'Tissue layer'], ['Melanin', 'Absorbs light']],
+    view: 'side', cut: 'section' },
+  retina: { name: 'Retina', group: 'Inner layer', c: '#ff6b4a', tag: 'The light-sensing film', related: 'dr',
+    about: `A thin, layered sheet of neural tissue lining the back of the eye. Photoreceptors convert light into electrical signals, which retinal circuits process before sending to the brain.`,
+    fn: `Rods (≈ 120 million) handle dim-light and peripheral vision; cones (≈ 6 million) provide color and fine detail. Ganglion cells carry the signal into the optic nerve.`,
+    clin: `The retina is the only place in the body where nerve tissue and blood vessels can be seen directly — through an ophthalmoscope — making it a window on diabetes and hypertension.`,
+    facts: [['≈ 120 M', 'Rods'], ['≈ 6 M', 'Cones'], ['≈ 0.25 mm', 'Avg. thickness'], ['10', 'Histologic layers']],
+    view: 'fundus', cut: 'cup' },
+  macula: { name: 'Macula & Fovea', group: 'Inner layer', c: '#ffd60a', tag: 'Center of sharp vision', related: 'amd',
+    about: `A small, yellow-pigmented zone at the center of the retina. At its heart, the fovea is a tiny pit packed almost entirely with cones.`,
+    fn: `Delivers the high-resolution, color central vision used for reading, driving and recognizing faces.`,
+    clin: `Damage here — as in age-related macular degeneration — causes central blur, distortion or a blind spot while peripheral vision is spared.`,
+    facts: [['≈ 5.5 mm', 'Macula diameter'], ['≈ 1.5 mm', 'Fovea'], ['None', 'Rods in foveola'], ['Lutein', 'Yellow pigment']],
+    view: 'fundus', cut: 'cup' },
+  disc: { name: 'Optic Disc', group: 'Inner layer', c: '#ffcc99', tag: 'Where the nerve leaves the eye', related: 'glaucoma',
+    about: `The visible head of the optic nerve, where retinal nerve fibers converge and the central retinal vessels enter and exit the eye.`,
+    fn: `Carries visual information out of the eye. With no photoreceptors, it creates the natural blind spot in each eye's visual field.`,
+    clin: `Clinicians assess the cup-to-disc ratio to screen for glaucoma. A swollen disc (papilledema) can signal raised pressure inside the skull.`,
+    facts: [['≈ 1.5–1.8 mm', 'Diameter'], ['≈ 0.3', 'Normal cup/disc'], ['None', 'Photoreceptors'], ['Blind spot', 'Field effect']],
+    view: 'fundus', cut: 'cup' },
+  nerve: { name: 'Optic Nerve', group: 'Connections', c: '#f4e1c1', tag: 'Cranial nerve II', related: 'glaucoma',
+    about: `A cable of about 1.2 million ganglion-cell axons, wrapped in the same meninges that cover the brain, running from the eye to the optic chiasm.`,
+    fn: `Transmits visual signals to the brain. At the chiasm, fibers from each nasal retina cross to the opposite side.`,
+    clin: `Optic neuritis — often associated with multiple sclerosis — causes painful vision loss. Glaucoma slowly destroys optic nerve fibers.`,
+    facts: [['≈ 1.2 M', 'Axons'], ['≈ 5 cm', 'Length'], ['CN II', 'Cranial nerve'], ['Chiasm', 'Destination']],
+    view: 'back', cut: null },
+  muscles: { name: 'Extraocular Muscles', group: 'Connections', c: '#ff6961', tag: 'The movers of the eye',
+    about: `Six muscles move each eye. The four rectus muscles shown here arise from a tendon ring at the back of the orbit and insert onto the sclera.`,
+    fn: `Coordinate fast, precise movements so both eyes stay aligned. Medial and lateral recti turn the eye side-to-side; superior and inferior recti move it up and down.`,
+    clin: `Remember <b>LR6 SO4</b>: lateral rectus — CN VI; superior oblique — CN IV; the rest — CN III. Weakness causes double vision (diplopia) and misalignment (strabismus).`,
+    facts: [['6', 'Muscles per eye'], ['4 recti', 'Shown here'], ['III · IV · VI', 'Cranial nerves'], ['Annulus', 'Of Zinn origin']],
+    view: 'back', cut: null },
+};
+
+const DISEASES = {
+  cataract: { name: 'Cataract', c: '#ffd60a', part: 'lens', where: 'Lens', tag: 'Clouding of the lens',
+    stages: ['Early', 'Immature', 'Mature'],
+    overview: `Proteins in the lens gradually clump and discolor, scattering light before it reaches the retina. Most cataracts are age-related and develop slowly over years.`,
+    model: ['The lens becomes cloudy and yellow-brown', 'Less light reaches the retina, dimming the red reflex', 'Image contrast and color fidelity drop'],
+    symptoms: ['Blurry or cloudy vision', 'Glare & halos', 'Faded, yellowed colors', 'Poor night vision', 'Frequent prescription changes'],
+    risks: ['Aging', 'Diabetes', 'Smoking', 'UV exposure', 'Steroid use', 'Eye injury'],
+    treatment: `Surgery is the only definitive treatment: the cloudy lens is broken up and removed (phacoemulsification) and replaced with a clear artificial intraocular lens. It is one of the most commonly performed — and most successful — operations.`,
+    facts: [['#1', 'Cause of blindness worldwide'], ['> 50%', 'Of Americans affected or treated by age 80']],
+    vnote: 'Blur, a yellow-brown tint and glare around bright lights.',
+    view: 'anterior', cut: 'section' },
+  glaucoma: { name: 'Glaucoma', c: '#30d158', part: 'angle', where: 'Optic nerve & drainage', tag: 'Progressive optic-nerve damage',
+    stages: ['Early', 'Moderate', 'Advanced'],
+    overview: `A group of diseases that damage the optic nerve, usually linked to raised eye pressure. In open-angle glaucoma — the most common form — aqueous humor drains too slowly through the trabecular meshwork.`,
+    model: ['Outflow through the drainage angle slows; fluid backs up', 'Intraocular pressure rises (see the gauge)', 'The optic cup enlarges as nerve fibers are lost'],
+    symptoms: ['Usually none early', 'Gradual peripheral vision loss', 'Tunnel vision when advanced', 'Angle-closure: sudden pain, red eye, halos, nausea — an emergency'],
+    risks: ['High eye pressure', 'Age over 60', 'Family history', 'African, Hispanic or Asian ancestry', 'Thin cornea', 'High myopia'],
+    treatment: `Lost vision can't be restored, but lowering eye pressure slows or halts progression: prescription eye drops (e.g., prostaglandin analogues), laser trabeculoplasty, or surgery that creates a new drainage route.`,
+    facts: [['#1', 'Cause of irreversible blindness'], ['≈ ½', 'Of people with it are unaware']],
+    vnote: 'Peripheral vision fades first — often unnoticed until late.',
+    view: 'side', cut: 'section', iop: true },
+  amd: { name: 'Macular Degeneration', short: 'AMD', c: '#ff9f0a', part: 'macula', where: 'Macula', tag: 'Age-related loss of central vision',
+    stages: ['Early', 'Intermediate', 'Advanced (wet)'],
+    overview: `Age-related macular degeneration (AMD) damages the macula. In the dry form, yellow deposits called drusen build up and cells slowly waste away. In the wet form, abnormal vessels from the choroid leak fluid and blood beneath the macula.`,
+    model: ['Yellow drusen collect around the macula', 'Pigment clumping develops', 'In wet AMD, a bleeding neovascular membrane forms'],
+    symptoms: ['Blurred central vision', 'Straight lines look wavy', 'Dark or empty central spot', 'Trouble reading & recognizing faces', 'Side vision usually spared'],
+    risks: ['Age over 50', 'Smoking', 'Family history', 'Cardiovascular disease', 'Obesity'],
+    treatment: `For intermediate dry AMD, AREDS2 vitamin and mineral supplements can slow progression. Wet AMD is treated with anti-VEGF injections into the eye, which can stabilize — and sometimes improve — vision. Newer drugs target geographic atrophy.`,
+    facts: [['#1', 'Cause of vision loss after 50 (developed nations)'], ['≈ 80–90%', 'Of cases are the dry form']],
+    vnote: 'Central blur, distortion and a dark spot; the periphery stays clear.',
+    view: 'fundus', cut: 'cup' },
+  dr: { name: 'Diabetic Retinopathy', short: 'DR', c: '#ff453a', part: 'retina', where: 'Retinal blood vessels', tag: 'Diabetes damages retinal vessels',
+    stages: ['Mild NPDR', 'Severe NPDR', 'Proliferative'],
+    overview: `Chronically high blood sugar injures the retina's tiny blood vessels. They weaken, leak and close off; the oxygen-starved retina may then sprout fragile new vessels that bleed (proliferative disease).`,
+    model: ['Microaneurysms & dot-blot hemorrhages', 'Yellow hard exudates from leaking vessels', 'Cotton-wool spots (nerve-fiber infarcts)', 'Fragile new vessels at the disc'],
+    symptoms: ['Often none early', 'Floaters or dark spots', 'Blurred or fluctuating vision', 'Sudden loss from bleeding'],
+    risks: ['Years with diabetes', 'Poor glucose control', 'High blood pressure', 'High cholesterol', 'Pregnancy', 'Kidney disease'],
+    treatment: `Controlling blood sugar, blood pressure and lipids is essential. Macular edema and proliferative disease are treated with anti-VEGF injections, laser photocoagulation or vitrectomy surgery. People with diabetes need a dilated eye exam at least yearly.`,
+    facts: [['Leading', 'Cause of blindness in working-age adults'], ['Yearly', 'Dilated eye exam advised']],
+    vnote: 'Patchy dark spots, floaters and blur that may fluctuate.',
+    view: 'fundus', cut: 'cup' },
+  rd: { name: 'Retinal Detachment', short: 'RD', c: '#bf5af2', part: 'retina', where: 'Retina', tag: 'The retina lifts off its support',
+    stages: ['Retinal tear', 'Macula-on', 'Macula-off'],
+    overview: `The retina separates from the pigment epithelium and choroid that nourish it. The most common type starts with a tear that lets fluid from the vitreous seep underneath and peel the retina away.`,
+    model: ['A horseshoe tear forms in the peripheral retina', 'Fluid lifts the retina, which billows inward', 'The detachment spreads toward the macula'],
+    symptoms: ['Sudden flashes of light', 'A shower of new floaters', 'A curtain or shadow over vision', 'No pain'],
+    risks: ['Posterior vitreous detachment', 'High myopia', 'Prior eye surgery', 'Eye trauma', 'Previous detachment'],
+    treatment: `A medical emergency — prompt treatment can save sight. Tears can be sealed with laser or freezing (cryopexy). Detachments are repaired with pneumatic retinopexy, a scleral buckle or vitrectomy surgery.`,
+    facts: [['Same day', 'Urgent evaluation'], ['None', 'Pain, typically']],
+    vnote: 'A superior detachment casts a shadow rising from below — the eye’s optics invert the image.',
+    view: 'oblique', cut: 'cup' },
+  myopia: { name: 'Myopia', c: '#64d2ff', part: 'cornea', where: 'Eye length & focus', tag: 'Nearsightedness — distant objects look blurry',
+    group: 'Refractive errors', refractive: true, lensName: 'Concave (−) lens', dio: s => -(0.5 + 9.5 * s),
+    stages: ['Low', 'Moderate', 'High'],
+    overview: `In myopia the eye is usually too long — or the cornea too steeply curved — for its focusing power. Light from distant objects comes to a focus <b>in front of</b> the retina and has spread out again by the time it lands, so far-away things look blurry. Near objects still focus well.`,
+    model: ['The eyeball grows longer along its front-to-back axis', 'Light rays meet in front of the retina, then spread into a blur circle', 'Turn on the corrective lens: a concave (minus) lens spreads rays so they focus on the retina'],
+    symptoms: ['Blurry distance vision', 'Squinting', 'Eye strain & headaches', 'Trouble seeing the board or road signs', 'Near vision usually clear'],
+    risks: ['Parents with myopia', 'Lots of close-up work', 'Little time outdoors', 'Onset in childhood'],
+    treatment: `Corrected with concave (minus) glasses or contact lenses, or refractive surgery such as LASIK in adults. In children, low-dose atropine drops, myopia-control spectacle or contact lenses, orthokeratology and more time outdoors can slow progression. High myopia raises the lifelong risk of retinal detachment, glaucoma and myopic maculopathy, so regular eye exams matter.`,
+    facts: [['≈ 1 in 3', 'People worldwide'], ['≈ 50%', 'Projected by 2050']],
+    vnote: 'Distant scenery blurs while the page in hand stays sharp.',
+    view: 'optics', cut: 'section' },
+  hyperopia: { name: 'Hyperopia', c: '#ff6482', part: 'lens', where: 'Eye length & focus', tag: 'Farsightedness — near objects look blurry',
+    group: 'Refractive errors', refractive: true, lensName: 'Convex (+) lens', dio: s => 0.5 + 5.5 * s,
+    stages: ['Low', 'Moderate', 'High'],
+    overview: `In hyperopia the eye is usually too short — or the cornea too flat — so light reaches the retina <b>before</b> it has come to a focus; the focal point falls behind the retina. Young people can often compensate by accommodating (working the focusing muscle harder), but that causes strain and the reserve fades with age.`,
+    model: ['The eyeball is shorter along its front-to-back axis', 'Rays hit the retina before they converge — the focus lies behind it', 'Turn on the corrective lens: a convex (plus) lens bends rays inward so they focus on the retina'],
+    symptoms: ['Blurry near vision', 'Eye strain when reading', 'Headaches', 'Tired eyes after close work', 'In children: an inward eye turn'],
+    risks: ['Family history', 'Short eyeball', 'Most babies start mildly hyperopic'],
+    treatment: `Corrected with convex (plus) glasses or contact lenses; refractive surgery is an option for some adults. Children with significant hyperopia need glasses to prevent lazy eye (amblyopia) and eye turns. Hyperopia is not the same as presbyopia — the age-related loss of near focus caused by a stiffening lens.`,
+    facts: [['Convex (+)', 'Corrective lens'], ['≠ Presbyopia', 'Different cause']],
+    vnote: 'The page in hand blurs; distance stays clearer while focusing effort can compensate.',
+    view: 'optics', cut: 'section' },
+  astig: { name: 'Astigmatism', c: '#7d7aff', part: 'cornea', where: 'Cornea shape', tag: 'Uneven corneal curve — blur at every distance',
+    group: 'Refractive errors', refractive: true, lensName: 'Toric (cylinder) lens', dio: s => -(0.5 + 3.5 * s), unit: ' cyl',
+    stages: ['Mild', 'Moderate', 'High'],
+    rayNote: 'Blue rays travel through the steep vertical meridian, pink rays through the flatter horizontal one. Because the cornea bends them by different amounts, they come to focus at two different depths.',
+    overview: `Instead of being evenly curved like a basketball, the cornea (or sometimes the lens) is curved more steeply in one direction than the other — more like a rugby ball or the back of a spoon. Light passing through the two main meridians focuses at two different points, so images look blurred, stretched or doubled at every distance.`,
+    model: ['The cornea steepens vertically and flattens horizontally', 'Blue rays (vertical meridian) focus in front of the retina; pink rays (horizontal) focus on it', 'A toric lens adds power in only one meridian, bringing both to the retina'],
+    symptoms: ['Blurry or distorted vision near and far', 'Streaks or starbursts around lights', 'Eye strain & headaches', 'Squinting', 'Difficulty driving at night'],
+    risks: ['Family history', 'Often present from birth', 'Keratoconus', 'Corneal scarring or eye surgery'],
+    treatment: `Corrected with glasses that include a cylindrical (toric) component, toric soft contact lenses, rigid gas-permeable lenses, or refractive surgery such as LASIK. Toric lens implants can correct it during cataract surgery. Astigmatism that keeps increasing can signal keratoconus and needs specialist care.`,
+    facts: [['Common', 'Often with myopia or hyperopia'], ['Toric', 'Corrective lens type']],
+    vnote: 'Edges smear and double in one direction, and bright lights streak — near and far.',
+    view: 'astig', cut: 'section' },
+  presbyopia: { name: 'Presbyopia', c: '#d4a373', part: 'lens', where: 'Lens flexibility', tag: 'Age-related loss of near focus',
+    group: 'Refractive errors', refractive: true, near: true, lensName: 'Reading glasses (+)', dio: s => 0.75 + 2.25 * s, unit: ' add',
+    stages: ['Early (40s)', 'Moderate (50s)', 'Advanced (60s+)'],
+    rayNote: 'These rays come from a near object such as a book (the small glowing source). Watch the lens: a young, flexible lens rounds up to focus them; a stiff lens cannot.',
+    overview: `To see up close, the eye accommodates: the ciliary muscle contracts, the zonules relax and the flexible lens rounds up to add focusing power. From about age 40 the lens steadily stiffens, so it can no longer round up enough and near objects focus behind the retina. Everyone eventually develops presbyopia.`,
+    model: ['Rays now come from a near object (the glowing source)', 'A young lens rounds up to focus them on the retina; a stiff lens stays flat', 'The focus falls behind the retina — reading glasses (+) add the missing power'],
+    symptoms: ['Holding reading material at arm’s length', 'Blurred small print, worse in dim light', 'Eye strain or headaches with close work', 'Needing brighter light to read'],
+    risks: ['Age over 40', 'Uncorrected hyperopia', 'Some medicines', 'Diabetes'],
+    treatment: `Reading glasses, bifocals, progressive lenses or multifocal contact lenses add plus power for near work. Monovision contacts or surgery, multifocal lens implants and prescription eye drops that narrow the pupil are other options. Unlike hyperopia, presbyopia is caused by the lens losing flexibility — not by the length of the eye.`,
+    facts: [['≈ 40+', 'Typical age of onset'], ['Universal', 'Affects everyone with age']],
+    vnote: 'The page held close blurs while distant scenery stays clear.',
+    view: 'optics', cut: 'section' },
+};
+
+const GROUPS = [
+  ['Outer layer', ['cornea', 'sclera']],
+  ['Middle layer · Uvea', ['iris', 'ciliary', 'choroid']],
+  ['Inner layer', ['retina', 'macula', 'disc']],
+  ['Optics & fluids', ['pupil', 'lens', 'aqueous', 'angle', 'vitreous']],
+  ['Connections', ['nerve', 'muscles']],
+];
+
+const VIEWS = {
+  hero: { p: [2.75, 1.05, 2.75], t: [0, 0, 0] },
+  front: { p: [0.65, 0.35, 3.3], t: [0, 0, 0.35] },
+  anterior: { p: [2.25, 0.55, 1.85], t: [0, 0, 0.5] },
+  side: { p: [3.6, 0.55, 0.45], t: [0, 0, 0] },
+  fundus: { p: [0.35, 0.25, 3.15], t: [0, 0, -0.45] },
+  oblique: { p: [2.1, -0.9, 2.2], t: [-0.1, 0.15, -0.35] },
+  optics: { p: [4.7, 0.45, 0.15], t: [0, 0, 0.45] },
+  astig: { p: [3.4, 2.9, 1.4], t: [-0.05, 0, 0.4] },
+  back: { p: [-2.3, 1.15, -2.7], t: [-0.25, 0, -0.6] },
+};
+
+const LAYERS = [
+  ['cornea', 'Cornea', '#64d2ff', true], ['sclera', 'Sclera', '#d1d1d6', true], ['choroid', 'Choroid', '#c0392b', true],
+  ['retina', 'Retina', '#ff6b4a', true], ['vitreous', 'Vitreous body', '#9ad0ff', true], ['aqueous', 'Aqueous flow', '#5ac8fa', true],
+  ['nerve', 'Optic nerve', '#f4e1c1', true], ['muscles', 'Eye muscles', '#ff6961', false],
+];
+
+const ICONS = {
+  chev: '<svg class="chev" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 6 6-6 6"/></svg>',
+  check: '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 6.5 2.5 2.5L10 3"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>',
+  expand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+  arrows: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>',
+  target: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>',
+  d: {
+    cataract: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="5" ry="8"/><path d="M8 9c2 1 6 1 8 0M7.5 13c2.5 1.2 6.5 1.2 9 0" opacity=".7"/></svg>',
+    glaucoma: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5" stroke-dasharray="2 2.2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg>',
+    amd: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2" fill="currentColor" opacity=".55"/><circle cx="7.5" cy="9" r="1" fill="currentColor"/><circle cx="16" cy="14.5" r="1" fill="currentColor"/><circle cx="15" cy="8" r=".8" fill="currentColor"/></svg>',
+    dr: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M5 10c3-1 4 2 7 1s4-3 7-2M6 15c3 1 5-1 7 0s3 2 5 1"/><circle cx="9" cy="13" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg>',
+    rd: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 0 0 17 0"/><path d="M3.5 12C5 7 9 5 12 7c3-2 7 0 8.5 5" stroke-dasharray="2.5 2"/></svg>',
+    astig: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="5.5" ry="9"/><path d="M3 12h18" stroke-dasharray="2 2" stroke-width="1.4"/><path d="M12 2.5v19" stroke-width="1.4"/></svg>',
+    presbyopia: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="9" width="8" height="6" rx="2.5"/><rect x="14" y="9" width="8" height="6" rx="2.5"/><path d="M10 11.5c1.2-1 2.8-1 4 0"/><path d="M5 19h14" stroke-width="1.4" stroke-dasharray="1.5 2"/></svg>',
+    myopia: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="13" cy="12" rx="9.5" ry="7"/><path d="M1 8.5 8 12 1 15.5M8 12l8-3.5M8 12l8 3.5" stroke-width="1.4"/><circle cx="12.5" cy="12" r="1.3" fill="currentColor"/></svg>',
+    hyperopia: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="11" cy="12" rx="7" ry="7"/><path d="M1 8.5l15.5 2.6M1 15.5l15.5-2.6" stroke-width="1.4"/><circle cx="21.5" cy="12" r="1.3" fill="currentColor"/></svg>',
+  },
+};
+
+/* =====================================================================
+   Renderer, scene, camera
+   ===================================================================== */
+const canvas = $('#gl');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+} catch (e) {
+  $('#ldMsg').textContent = 'Sorry — 3D graphics (WebGL) are not available on this device or browser.';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile() ? 1.75 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.localClippingEnabled = true;
+renderer.setClearColor(0x000000, 0);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
+camera.position.set(6.2, 2.4, 6.2);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.rotateSpeed = 0.85;
+controls.zoomSpeed = 0.9;
+controls.minDistance = 1.35;
+controls.maxDistance = 9;
+controls.autoRotateSpeed = 0.7;
+
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x1a120c, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 2.1); key.position.set(3, 4, 5); scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fb4ff, 1.3); rim.position.set(-4, 2.5, -3.5); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffe2c8, 0.6); fill.position.set(-3, -2, 4); scene.add(fill);
+const under = new THREE.DirectionalLight(0xffffff, 0.35); under.position.set(2, -4, -1); scene.add(under);
+
+/* clipping: keep x <= planeX.constant and z <= planeZ.constant */
+const planeX = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1.6);
+const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1.6);
+const CLIP = [planeX, planeZ];
+const CUTS = { none: [1.6, 1.6], section: [0, 1.6], cup: [1.6, 0.02] };
+
+function mat(opts, Cls = THREE.MeshPhysicalMaterial) {
+  const m = new Cls(opts);
+  m.clippingPlanes = CLIP;
+  return m;
+}
+function canvasTex(cv, srgb = true) {
+  const t = new THREE.CanvasTexture(cv);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = MAX_ANISO;
+  return t;
+}
+
+/* =====================================================================
+   Procedural textures
+   ===================================================================== */
+function makeIrisTexture() {
+  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d'), R = S / 2, r = rng(7);
+  g.translate(R, R);
+  let gr = g.createRadialGradient(0, 0, R * 0.12, 0, 0, R);
+  gr.addColorStop(0, '#2b170b'); gr.addColorStop(0.28, '#5d3517'); gr.addColorStop(0.45, '#7c5426');
+  gr.addColorStop(0.62, '#6f7445'); gr.addColorStop(0.86, '#4d6b4c'); gr.addColorStop(0.95, '#273526'); gr.addColorStop(1, '#0d0f0c');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
+  for (let i = 0; i < 1700; i++) {
+    const a = r() * TAU, r0 = R * (0.14 + r() * 0.22), r1 = R * (0.5 + r() * 0.45), a2 = a + (r() - 0.5) * 0.14;
+    g.strokeStyle = `hsla(${28 + r() * 50},${25 + r() * 35}%,${35 + r() * 40}%,${0.08 + r() * 0.2})`;
+    g.lineWidth = 0.6 + r() * 2;
+    g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    g.quadraticCurveTo(Math.cos(a + 0.06) * (r0 + r1) / 2, Math.sin(a + 0.06) * (r0 + r1) / 2, Math.cos(a2) * r1, Math.sin(a2) * r1); g.stroke();
+  }
+  g.strokeStyle = 'rgba(235,195,125,.38)'; g.lineWidth = 7; g.beginPath();
+  for (let i = 0; i <= 240; i++) { const a = i / 240 * TAU, rr = R * (0.42 + 0.03 * Math.sin(a * 17) + 0.012 * Math.sin(a * 43)); i ? g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  g.closePath(); g.stroke();
+  for (let i = 0; i < 55; i++) {
+    const a = r() * TAU, d = R * (0.45 + r() * 0.35);
+    g.fillStyle = `rgba(18,10,4,${0.25 + r() * 0.3})`; g.beginPath();
+    g.ellipse(Math.cos(a) * d, Math.sin(a) * d, 4 + r() * 12, 2 + r() * 5, a, 0, TAU); g.fill();
+  }
+  gr = g.createRadialGradient(0, 0, R * 0.86, 0, 0, R);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(5,6,5,.9)');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
+  return canvasTex(cv);
+}
+
+function makeScleraTexture() {
+  const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), r = rng(11);
+  let gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#e6ddd2'); gr.addColorStop(0.7, '#f3eee7'); gr.addColorStop(1, '#f6efe9');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  gr = g.createLinearGradient(0, H - 46, 0, H);
+  gr.addColorStop(0, 'rgba(235,175,165,0)'); gr.addColorStop(1, 'rgba(225,160,150,.35)');
+  g.fillStyle = gr; g.fillRect(0, H - 46, W, 46);
+  g.lineCap = 'round';
+  const walk = (x, y, ang, len, w, depth) => {
+    for (let i = 0; i < len; i++) {
+      ang += (r() - 0.5) * 0.5;
+      const nx = x + Math.cos(ang) * 3, ny = y + Math.sin(ang) * 3;
+      g.strokeStyle = `rgba(185,40,40,${0.32 * (1 - i / len) + 0.08})`; g.lineWidth = Math.max(0.5, w * (1 - i / len));
+      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      x = nx; y = ny;
+      if (depth > 0 && r() < 0.06) walk(x, y, ang + (r() - 0.5) * 2, len * 0.5, w * 0.7, depth - 1);
+    }
+  };
+  for (let i = 0; i < 70; i++) walk(r() * W, H + 2, -Math.PI / 2 + (r() - 0.5) * 0.8, 20 + r() * 50, 1 + r() * 1.8, 2);
+  const t = canvasTex(cv); t.wrapS = THREE.RepeatWrapping; return t;
+}
+
+function makeMuscleTexture() {
+  const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), r = rng(5);
+  let gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#e9ddd0'); gr.addColorStop(0.05, '#c75a4c'); gr.addColorStop(0.2, '#b8433a'); gr.addColorStop(0.8, '#a93b33');
+  gr.addColorStop(0.9, '#c4685a'); gr.addColorStop(0.93, '#efe4d8'); gr.addColorStop(1, '#f2e9df');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,200,190' : '90,20,15'},${0.05 + r() * 0.08})`; g.fillRect(r() * W, 0, 1 + r() * 2, H); }
+  return canvasTex(cv);
+}
+
+function makeDotTexture() {
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  return canvasTex(cv, false);
+}
+
+function makeShadowTexture() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.5, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  return canvasTex(cv, false);
+}
+
+/* ---------- Fundus (retina) texture in "degree space" ----------
+   Azimuthal-equidistant projection centered on the fovea.
+   X = temporal(+)/nasal(-) degrees, Y = superior(+)/inferior(-) degrees. */
+const FS = 1536, THMAX = 129, FK = FS / 2 / THMAX;
+const DISC = { x: -16, y: 0, r: 4.3 };
+const fundusBase = document.createElement('canvas'); fundusBase.width = fundusBase.height = FS;
+const fundusCv = document.createElement('canvas'); fundusCv.width = fundusCv.height = FS;
+const degCtx = g => g.setTransform(FK, 0, 0, -FK, FS / 2, FS / 2);
+const circle = (g, x, y, rad) => { g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill(); };
+const MAIN_VESSELS = [];
+
+function catmull(pts, step = 0.5) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let j = 0; j < n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map(k => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function sprout(g, x, y, ang, len, w, r, depth) {
+  const steps = Math.max(3, Math.floor(len / 0.7));
+  for (let i = 0; i < steps; i++) {
+    const d = Math.hypot(x, y);
+    if (d < 8) { const away = Math.atan2(y, x); let df = away - ang; df = Math.atan2(Math.sin(df), Math.cos(df)); ang += df * 0.3; }
+    ang += (r() - 0.5) * 0.32;
+    const nx = x + Math.cos(ang) * 0.7, ny = y + Math.sin(ang) * 0.7;
+    if (Math.hypot(nx, ny) > THMAX * 0.8 || Math.hypot(nx, ny) < 2.2) return;
+    const ww = Math.max(0.1, w * (1 - i / steps * 0.55));
+    g.lineWidth = ww; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+    x = nx; y = ny;
+    if (depth > 0 && r() < 0.075) sprout(g, x, y, ang + (r() < 0.5 ? -1 : 1) * (0.45 + r() * 0.55), len * 0.55, ww * 0.72, r, depth - 1);
+  }
+}
+
+function drawVesselTree(g, pts, w0, w1, color, r) {
+  const s = catmull(pts);
+  g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let i = 0; i < s.length - 1; i++) {
+    const t = i / (s.length - 1);
+    g.lineWidth = lerp(w0, w1, t);
+    g.beginPath(); g.moveTo(s[i][0], s[i][1]); g.lineTo(s[i + 1][0], s[i + 1][1]); g.stroke();
+  }
+  let acc = 0;
+  for (let i = 4; i < s.length - 1; i++) {
+    acc += Math.hypot(s[i + 1][0] - s[i][0], s[i + 1][1] - s[i][1]);
+    if (acc > 2.6 + r() * 3) {
+      acc = 0;
+      const tang = Math.atan2(s[i + 1][1] - s[i][1], s[i + 1][0] - s[i][0]);
+      const side = r() < 0.5 ? -1 : 1;
+      const wHere = lerp(w0, w1, i / s.length);
+      sprout(g, s[i][0], s[i][1], tang + side * (0.5 + r() * 0.6), 6 + r() * 16, wHere * 0.62, r, 2);
+    }
+  }
+  return s;
+}
+
+function drawDisc(g, cup, pallor) {
+  let gr = g.createRadialGradient(DISC.x, DISC.y, 0, DISC.x, DISC.y, DISC.r * 1.2);
+  gr.addColorStop(0, '#f9ddb0'); gr.addColorStop(0.55, '#f2b882'); gr.addColorStop(0.82, '#e59966'); gr.addColorStop(1, 'rgba(214,120,70,0)');
+  g.fillStyle = gr; circle(g, DISC.x, DISC.y, DISC.r * 1.2);
+  const cx = DISC.x + 0.3, rx = DISC.r * cup, ry = DISC.r * Math.min(0.96, cup * 1.12);
+  gr = g.createRadialGradient(cx, DISC.y, 0, cx, DISC.y, Math.max(rx, ry) * 1.15);
+  gr.addColorStop(0, 'rgba(255,250,238,.98)'); gr.addColorStop(0.72, 'rgba(255,241,218,.9)'); gr.addColorStop(1, 'rgba(255,236,208,0)');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(cx, DISC.y, rx * 1.15, ry * 1.15, 0, 0, TAU); g.fill();
+  if (pallor > 0) { g.fillStyle = `rgba(255,244,226,${0.4 * pallor})`; circle(g, DISC.x, DISC.y, DISC.r * 0.98); }
+}
+
+function drawFundusBase() {
+  const g = fundusBase.getContext('2d'), r = rng(42);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#6e2412'; g.fillRect(0, 0, FS, FS);
+  degCtx(g);
+  let gr = g.createRadialGradient(0, 0, 0, 0, 0, THMAX);
+  gr.addColorStop(0, '#b4441e'); gr.addColorStop(0.1, '#cf622d'); gr.addColorStop(0.45, '#d06330'); gr.addColorStop(0.72, '#b84d25'); gr.addColorStop(0.92, '#8c3519'); gr.addColorStop(1, '#5e2010');
+  g.fillStyle = gr; circle(g, 0, 0, THMAX);
+  for (let i = 0; i < 6000; i++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * THMAX;
+    g.fillStyle = r() < 0.5 ? 'rgba(105,25,10,.07)' : 'rgba(255,165,105,.05)';
+    g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, 0.4 + r() * 1.6, 0.3 + r() * 0.8, r() * 3, 0, TAU); g.fill();
+  }
+  gr = g.createRadialGradient(0, 0, 0, 0, 0, 9.5);
+  gr.addColorStop(0, 'rgba(80,18,6,.8)'); gr.addColorStop(0.45, 'rgba(110,30,12,.45)'); gr.addColorStop(1, 'rgba(110,30,12,0)');
+  g.fillStyle = gr; circle(g, 0, 0, 9.5);
+  drawDisc(g, 0.32, 0);
+  // veins (darker, wider) then arteries
+  const paths = sgn => ({
+    st: [[-16, 0.6 * sgn], [-13.5, 5.5 * sgn], [-7, 11 * sgn], [2, 13 * sgn], [11, 12 * sgn], [21, 8.5 * sgn], [31, 6.5 * sgn], [44, 5.5 * sgn], [58, 6 * sgn]],
+    sn: [[-16, 0.6 * sgn], [-20, 7 * sgn], [-27, 13 * sgn], [-36, 18 * sgn], [-50, 23 * sgn]],
+  });
+  const nasal = [[-16, 0], [-26, 1.2], [-38, 0.2], [-54, 1.6]];
+  const off = (pts, dx, dy) => pts.map((p, i) => i === 0 ? p : [p[0] + dx, p[1] + dy]);
+  const rv = rng(3), ra = rng(9);
+  MAIN_VESSELS.length = 0;
+  for (const sgn of [1, -1]) {
+    const p = paths(sgn);
+    drawVesselTree(g, off(p.st, 0.6, 1.1 * sgn), 0.8, 0.32, '#7d1a12', rv);
+    drawVesselTree(g, off(p.sn, -0.6, 1.0 * sgn), 0.7, 0.3, '#7d1a12', rv);
+  }
+  drawVesselTree(g, off(nasal, 0, -1), 0.55, 0.25, '#7d1a12', rv);
+  for (const sgn of [1, -1]) {
+    const p = paths(sgn);
+    MAIN_VESSELS.push(drawVesselTree(g, p.st, 0.58, 0.24, '#b12b1b', ra));
+    MAIN_VESSELS.push(drawVesselTree(g, p.sn, 0.5, 0.22, '#b12b1b', ra));
+  }
+  drawVesselTree(g, nasal, 0.42, 0.2, '#b12b1b', ra);
+  g.strokeStyle = 'rgba(255,200,170,.33)';
+  for (const s of MAIN_VESSELS) { for (let i = 0; i < s.length * 0.6; i++) { g.lineWidth = 0.12; g.beginPath(); g.moveTo(s[i][0], s[i][1]); g.lineTo(s[i + 1][0], s[i + 1][1]); g.stroke(); } }
+  // cup highlight over vessel trunks
+  g.fillStyle = 'rgba(255,246,228,.55)'; g.beginPath(); g.ellipse(DISC.x + 0.3, 0, DISC.r * 0.28, DISC.r * 0.32, 0, 0, TAU); g.fill();
+  // foveal reflex
+  g.fillStyle = 'rgba(255,240,220,.65)'; circle(g, 0, 0, 0.45);
+  g.strokeStyle = 'rgba(255,220,190,.12)'; g.lineWidth = 0.35; g.beginPath(); g.ellipse(0, 0, 6, 4.8, 0, 0, TAU); g.stroke();
+  // periphery + ora
+  gr = g.createRadialGradient(0, 0, 92, 0, 0, THMAX);
+  gr.addColorStop(0, 'rgba(60,15,8,0)'); gr.addColorStop(1, 'rgba(50,12,6,.65)');
+  g.fillStyle = gr; circle(g, 0, 0, THMAX);
+}
+
+/* ---------- disease lesions (seeded, with appearance thresholds) ---------- */
+function rndPos(r, maxR, minR = 0) { const a = r() * TAU, d = minR + Math.sqrt(r()) * (maxR - minR); return [Math.cos(a) * d, Math.sin(a) * d]; }
+const nearDisc = (x, y, pad = 1.6) => Math.hypot(x - DISC.x, y - DISC.y) < DISC.r * pad;
+const LES = (() => {
+  const r = rng(77), L = { ma: [], dot: [], flame: [], hx: [], cws: [], drusen: [], pig: [], nv: [] };
+  while (L.ma.length < 80) { const [x, y] = rndPos(r, 40); if (!nearDisc(x, y)) L.ma.push({ x, y, s: 0.22 + r() * 0.18, t: r() * 0.45 }); }
+  while (L.dot.length < 46) { const [x, y] = rndPos(r, 44, 3); if (!nearDisc(x, y)) L.dot.push({ x, y, s: 0.5 + r() * 0.9, t: 0.12 + r() * 0.62 }); }
+  while (L.flame.length < 16) { const a = r() * TAU, d = DISC.r * 1.6 + r() * 14; const x = DISC.x + Math.cos(a) * d, y = DISC.y + Math.sin(a) * d; L.flame.push({ x, y, a, l: 1.6 + r() * 1.8, t: 0.35 + r() * 0.5 }); }
+  while (L.hx.length < 90) {
+    const ring = r() < 0.7; let x, y;
+    if (ring) { const a = r() * TAU, d = 4.5 + r() * 4.5; x = 6 + Math.cos(a) * d; y = -3 + Math.sin(a) * d * 0.8; } else { [x, y] = rndPos(r, 20); }
+    if (!nearDisc(x, y) && Math.hypot(x, y) > 1.5) L.hx.push({ x, y, s: 0.22 + r() * 0.45, t: 0.25 + r() * 0.6 });
+  }
+  while (L.cws.length < 11) { const sgn = r() < 0.5 ? 1 : -1; const x = -12 + r() * 30, y = sgn * (6 + r() * 9); L.cws.push({ x, y, s: 1 + r() * 0.9, a: r() * 3, t: 0.42 + r() * 0.45 }); }
+  for (let i = 0; i < 40; i++) { const a = r() * TAU, d = DISC.r * (0.7 + r() * 1.3); L.nv.push({ x: DISC.x + Math.cos(a) * d, y: DISC.y + Math.sin(a) * d, a: r() * TAU, l: 1 + r() * 2.5 }); }
+  while (L.drusen.length < 140) { const a = r() * TAU, d = Math.abs((r() + r() + r()) / 3 - 0.5) * 2 * 10; L.drusen.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, s: 0.25 + r() * 0.85, t: r() * 0.7 }); }
+  while (L.pig.length < 28) { const [x, y] = rndPos(r, 7); L.pig.push({ x, y, s: 0.2 + r() * 0.45, t: 0.35 + r() * 0.4 }); }
+  return L;
+})();
+const appear = (s, t, w = 0.08) => clamp((s - t) / w, 0, 1);
+
+function drawDR(g, s) {
+  for (const m of LES.ma) { const a = appear(s, m.t); if (!a) continue; g.fillStyle = `rgba(130,12,8,${a})`; circle(g, m.x, m.y, m.s); }
+  for (const d of LES.dot) {
+    const a = appear(s, d.t); if (!a) continue;
+    const gr = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.s);
+    gr.addColorStop(0, `rgba(95,8,5,${a})`); gr.addColorStop(0.7, `rgba(110,10,6,${0.85 * a})`); gr.addColorStop(1, 'rgba(110,10,6,0)');
+    g.fillStyle = gr; circle(g, d.x, d.y, d.s);
+  }
+  for (const f of LES.flame) {
+    const a = appear(s, f.t); if (!a) continue;
+    g.save(); g.translate(f.x, f.y); g.rotate(f.a); g.fillStyle = `rgba(140,15,8,${0.85 * a})`;
+    g.beginPath(); g.ellipse(0, 0, f.l, 0.45, 0, 0, TAU); g.fill(); g.restore();
+  }
+  for (const h of LES.hx) {
+    const a = appear(s, h.t); if (!a) continue;
+    const gr = g.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.s);
+    gr.addColorStop(0, `rgba(255,245,170,${a})`); gr.addColorStop(0.6, `rgba(245,212,90,${0.95 * a})`); gr.addColorStop(1, 'rgba(240,200,80,0)');
+    g.fillStyle = gr; circle(g, h.x, h.y, h.s);
+  }
+  for (const c of LES.cws) {
+    const a = appear(s, c.t); if (!a) continue;
+    for (let k = 0; k < 4; k++) {
+      const ox = Math.cos(c.a + k * 1.7) * c.s * 0.35, oy = Math.sin(c.a + k * 1.7) * c.s * 0.3;
+      const gr = g.createRadialGradient(c.x + ox, c.y + oy, 0, c.x + ox, c.y + oy, c.s * 0.9);
+      gr.addColorStop(0, `rgba(255,252,240,${0.75 * a})`); gr.addColorStop(1, 'rgba(255,250,235,0)');
+      g.fillStyle = gr; circle(g, c.x + ox, c.y + oy, c.s * 0.9);
+    }
+  }
+  const nv = clamp((s - 0.72) / 0.2, 0, 1);
+  if (nv > 0) {
+    g.strokeStyle = `rgba(190,30,20,${0.9 * nv})`; g.lineWidth = 0.13; g.lineCap = 'round';
+    for (const v of LES.nv) {
+      g.beginPath(); g.moveTo(v.x, v.y);
+      let x = v.x, y = v.y, a = v.a;
+      for (let k = 0; k < 6; k++) { a += 0.9; x += Math.cos(a) * v.l * 0.4; y += Math.sin(a) * v.l * 0.4; g.lineTo(x, y); }
+      g.stroke();
+    }
+    const pr = clamp((s - 0.88) / 0.1, 0, 1);
+    if (pr > 0) { g.fillStyle = `rgba(120,8,5,${0.9 * pr})`; g.beginPath(); g.ellipse(-4, -15, 5, 3, 0.2, 0, TAU); g.fill(); }
+  }
+}
+
+function drawAMD(g, s) {
+  for (const d of LES.drusen) {
+    const a = appear(s, d.t, 0.1); if (!a) continue;
+    const rad = d.s * (0.75 + 0.5 * s);
+    const gr = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, rad);
+    gr.addColorStop(0, `rgba(255,236,150,${a})`); gr.addColorStop(0.65, `rgba(238,205,105,${0.85 * a})`); gr.addColorStop(1, 'rgba(230,190,90,0)');
+    g.fillStyle = gr; circle(g, d.x, d.y, rad);
+  }
+  for (const p of LES.pig) { const a = appear(s, p.t); if (!a) continue; g.fillStyle = `rgba(45,20,10,${0.85 * a})`; circle(g, p.x, p.y, p.s); }
+  const w = clamp((s - 0.64) / 0.3, 0, 1);
+  if (w > 0) {
+    let gr = g.createRadialGradient(0.8, -0.4, 0, 0.8, -0.4, 7.5 * (0.6 + 0.4 * w));
+    gr.addColorStop(0, `rgba(95,6,4,${0.9 * w})`); gr.addColorStop(0.7, `rgba(120,10,6,${0.75 * w})`); gr.addColorStop(1, 'rgba(120,10,6,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(0.8, -0.4, 7.5, 6.2, 0.3, 0, TAU); g.fill();
+    gr = g.createRadialGradient(0.6, -0.2, 0, 0.6, -0.2, 3.6);
+    gr.addColorStop(0, `rgba(150,160,120,${0.95 * w})`); gr.addColorStop(0.7, `rgba(120,128,95,${0.8 * w})`); gr.addColorStop(1, 'rgba(110,120,90,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(0.6, -0.2, 3.8, 3.1, -0.4, 0, TAU); g.fill();
+    g.strokeStyle = `rgba(245,215,110,${0.7 * w})`; g.lineWidth = 0.35; g.beginPath(); g.ellipse(0.8, -0.4, 8.6, 7.2, 0.3, 0, TAU); g.stroke();
+  }
+}
+
+function drawGlaucoma(g, s) {
+  drawDisc(g, 0.32 + 0.56 * s, s);
+  if (s > 0.45) {
+    const a = (s - 0.45) / 0.55;
+    g.strokeStyle = `rgba(230,190,150,${0.5 * a})`; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(DISC.x, DISC.y, DISC.r * 1.25, -1.1, 1.1); g.stroke();
+  }
+}
+
+const RD_CENTER_DEG = { th: 55, ph: 120 };
+function drawRD(g, s) {
+  const th = RD_CENTER_DEG.th, ph = RD_CENTER_DEG.ph * DEG;
+  const cx = th * Math.cos(ph), cy = th * Math.sin(ph);
+  const Rd = (0.3 + 0.62 * s) / DEG;
+  const a = Math.min(1, s * 1.6);
+  let gr = g.createRadialGradient(cx, cy, 0, cx, cy, Rd);
+  gr.addColorStop(0, `rgba(215,205,200,${0.6 * a})`); gr.addColorStop(0.6, `rgba(205,195,190,${0.45 * a})`); gr.addColorStop(1, 'rgba(200,190,185,0)');
+  g.fillStyle = gr; circle(g, cx, cy, Rd);
+  g.strokeStyle = `rgba(255,255,255,${0.22 * a})`; g.lineWidth = 0.4;
+  for (let i = 0; i < 9; i++) {
+    const rr = Rd * (0.25 + i * 0.075); g.beginPath();
+    for (let k = 0; k <= 60; k++) { const t = -1.3 + k / 60 * 2.6 + ph + Math.PI, w = rr + Math.sin(k * 0.5 + i) * 0.8; const x = cx + Math.cos(t) * w, y = cy + Math.sin(t) * w; k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+  const ta = Math.min(1, s * 6), d = 78, tx = d * Math.cos(ph), ty = d * Math.sin(ph);
+  g.save(); g.translate(tx, ty); g.rotate(ph - Math.PI / 2);
+  g.fillStyle = `rgba(150,35,18,${ta})`; g.beginPath(); g.ellipse(0, 0, 3.2, 2.4, 0, 0, TAU); g.fill();
+  g.strokeStyle = `rgba(255,245,235,${0.85 * ta})`; g.lineWidth = 0.55; g.beginPath(); g.arc(0, 0.3, 3.2, Math.PI * 0.05, Math.PI * 0.95, true); g.stroke();
+  g.restore();
+}
+
+/* =====================================================================
+   Build the eye
+   ===================================================================== */
+const eye = new THREE.Group(); scene.add(eye);
+const partMeshes = {}; const pickables = []; const layerObjs = {};
+function addPart(key, obj, layer) {
+  (partMeshes[key] ||= []).push(obj); obj.userData.part = key; pickables.push(obj);
+  if (layer) (layerObjs[layer] ||= []).push(obj);
+}
+function addLayer(layer, obj) { (layerObjs[layer] ||= []).push(obj); }
+
+// Sclera
+const LIMBUS_A = Math.asin(0.55);
+const scleraGeo = new THREE.SphereGeometry(1, 112, 72, 0, TAU, 0, Math.PI - LIMBUS_A); scleraGeo.rotateX(-Math.PI / 2);
+const scleraMat = mat({ color: 0xffffff, map: makeScleraTexture(), roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.4, sheenColor: new THREE.Color('#ffe6e0'), side: THREE.DoubleSide });
+const sclera = new THREE.Mesh(scleraGeo, scleraMat); eye.add(sclera); addPart('sclera', sclera, 'sclera');
+
+// Choroid
+const choroidGeo = new THREE.SphereGeometry(0.977, 96, 64, 0, TAU, 0, Math.acos(-0.63 / 0.977)); choroidGeo.rotateX(-Math.PI / 2);
+const choroidMat = mat({ color: '#5a1a13', roughness: 0.65, sheen: 0.5, sheenColor: new THREE.Color('#a33'), side: THREE.DoubleSide });
+const choroid = new THREE.Mesh(choroidGeo, choroidMat); eye.add(choroid); addPart('choroid', choroid, 'choroid');
+
+// Retina (equidistant UV mapping centered on fovea)
+const RET_R = 0.955, RET_TH = THMAX * DEG;
+const retinaGeo = new THREE.SphereGeometry(RET_R, 144, 96, 0, TAU, 0, RET_TH); retinaGeo.rotateX(-Math.PI / 2);
+{
+  const p = retinaGeo.attributes.position, uv = retinaGeo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, y, z);
+    const th = Math.acos(clamp(-z / r, -1, 1)), ph = Math.atan2(y, x), rho = th / RET_TH * 0.5;
+    uv.setXY(i, 0.5 + rho * Math.cos(ph), 0.5 + rho * Math.sin(ph));
+  }
+}
+const retinaBase = Float32Array.from(retinaGeo.attributes.position.array);
+drawFundusBase();
+fundusCv.getContext('2d').drawImage(fundusBase, 0, 0);
+const fundusTex = canvasTex(fundusCv);
+const retinaMat = mat({ color: 0xffffff, map: fundusTex, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, side: THREE.DoubleSide });
+const retina = new THREE.Mesh(retinaGeo, retinaMat); eye.add(retina); addPart('retina', retina, 'retina');
+const DISC_DIR = new THREE.Vector3(-Math.sin(16 * DEG), 0, -Math.cos(16 * DEG));
+const MAC_DIR = new THREE.Vector3(0, 0, -1);
+
+// Vitreous
+const vitGeo = new THREE.SphereGeometry(0.935, 72, 48, 0, TAU, 0, Math.acos(-0.42 / 0.935)); vitGeo.rotateX(-Math.PI / 2);
+const vitMat = mat({ color: '#bfe3ff', transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
+const vitreous = new THREE.Mesh(vitGeo, vitMat); vitreous.renderOrder = 4; eye.add(vitreous); addPart('vitreous', vitreous, 'vitreous');
+
+// Cornea
+const CORNEA_R = 0.78, CORNEA_B = Math.asin(0.55 / CORNEA_R), CORNEA_Z = Math.cos(LIMBUS_A) - CORNEA_R * Math.cos(CORNEA_B);
+const corneaGeo = new THREE.SphereGeometry(CORNEA_R, 96, 40, 0, TAU, 0, CORNEA_B); corneaGeo.rotateX(Math.PI / 2);
+const corneaMat = mat({ color: '#eaf6ff', transparent: true, opacity: 0.16, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, depthWrite: false, side: THREE.DoubleSide });
+const cornea = new THREE.Mesh(corneaGeo, corneaMat); cornea.position.z = CORNEA_Z; cornea.renderOrder = 6; eye.add(cornea); addPart('cornea', cornea, 'cornea');
+
+// Iris (ring) + pupil picking disk
+const IRIS_Z = 0.795, IRIS_R = 0.535;
+const irisMat = mat({ color: 0xffffff, map: makeIrisTexture(), roughness: 0.55, clearcoat: 0.3, side: THREE.DoubleSide });
+let pupilR = 0.2, pupilTarget = 0.2;
+const iris = new THREE.Mesh(new THREE.RingGeometry(pupilR, IRIS_R, 160, 2), irisMat); iris.position.z = IRIS_Z; eye.add(iris); addPart('iris', iris);
+const pupilDisk = new THREE.Mesh(new THREE.CircleGeometry(1, 48), mat({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }, THREE.MeshBasicMaterial));
+pupilDisk.position.z = IRIS_Z + 0.002; pupilDisk.scale.setScalar(pupilR); eye.add(pupilDisk); addPart('pupil', pupilDisk);
+function rebuildIris() { iris.geometry.dispose(); iris.geometry = new THREE.RingGeometry(pupilR, IRIS_R, 160, 2); pupilDisk.scale.setScalar(pupilR); }
+
+// Lens
+const LENS_Z = 0.6, LENS_R = 0.33, LENS_SZ = 0.52;
+const lensGeo = new THREE.SphereGeometry(LENS_R, 64, 40); lensGeo.scale(1, 1, LENS_SZ);
+const lensMat = mat({ color: '#e8f3ff', transparent: true, opacity: 0.3, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4, depthWrite: false, side: THREE.DoubleSide });
+const lens = new THREE.Mesh(lensGeo, lensMat); lens.position.z = LENS_Z; lens.renderOrder = 2; eye.add(lens); addPart('lens', lens);
+const LENS_CLEAR = new THREE.Color('#e8f3ff'), LENS_CAT = new THREE.Color('#cfa65a');
+
+// Ciliary body
+const ciliaryMat = mat({ color: '#7a2d22', roughness: 0.6, sheen: 0.6, sheenColor: new THREE.Color('#d66') });
+const ciliary = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.07, 28, 160), ciliaryMat);
+ciliary.position.z = 0.655; ciliary.scale.set(1, 1, 1.55); eye.add(ciliary); addPart('ciliary', ciliary);
+// ciliary processes (small bumps)
+{
+  const g = new THREE.SphereGeometry(0.03, 10, 8); g.scale(1, 1, 2.2);
+  const inst = new THREE.InstancedMesh(g, ciliaryMat, 72); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+  for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; m4.compose(new THREE.Vector3(Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0.66), q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(i, m4); }
+  eye.add(inst); addPart('ciliary', inst);
+}
+// Zonules
+{
+  const pts = [];
+  for (let i = 0; i < 180; i++) {
+    const a = i / 180 * TAU, zo = (i % 2 ? 1 : -1) * 0.05;
+    pts.push(Math.cos(a) * LENS_R * 0.98, Math.sin(a) * LENS_R * 0.98, LENS_Z + zo, Math.cos(a + 0.01) * 0.5, Math.sin(a + 0.01) * 0.5, 0.655 - zo * 0.3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const zm = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }); zm.clippingPlanes = CLIP;
+  const z = new THREE.LineSegments(g, zm); z.renderOrder = 3; eye.add(z);
+}
+
+// Drainage angle (trabecular meshwork / Schlemm's canal)
+const angleMat = mat({ color: '#d8b48a', roughness: 0.5, emissive: '#000000' });
+const angle = new THREE.Mesh(new THREE.TorusGeometry(0.548, 0.024, 14, 160), angleMat); angle.position.z = 0.828; eye.add(angle); addPart('angle', angle);
+const ANGLE_OK = new THREE.Color('#d8b48a'), ANGLE_BAD = new THREE.Color('#ff453a');
+
+// Optic nerve (curved tube) + cap
+const nerveCurve = new THREE.CatmullRomCurve3([
+  DISC_DIR.clone().multiplyScalar(0.9), DISC_DIR.clone().multiplyScalar(1.3), DISC_DIR.clone().multiplyScalar(1.75).add(new THREE.Vector3(-0.12, 0, 0)), DISC_DIR.clone().multiplyScalar(2.15).add(new THREE.Vector3(-0.35, 0, 0)),
+]);
+const nerveMat = mat({ color: '#efe1c6', roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color('#fff2dc'), clearcoat: 0.2 });
+const nerve = new THREE.Mesh(new THREE.TubeGeometry(nerveCurve, 64, 0.15, 40, false), nerveMat); eye.add(nerve); addPart('nerve', nerve, 'nerve');
+const nerveCap = new THREE.Mesh(new THREE.CircleGeometry(0.15, 40), mat({ color: '#e7cfa8', roughness: 0.7, side: THREE.DoubleSide }));
+nerveCap.position.copy(nerveCurve.getPoint(1)); nerveCap.lookAt(nerveCap.position.clone().add(nerveCurve.getTangent(1))); eye.add(nerveCap); addPart('nerve', nerveCap, 'nerve');
+const NERVE_OK = new THREE.Color('#efe1c6'), NERVE_BAD = new THREE.Color('#bdb5aa');
+
+// Extraocular muscles (4 recti) — custom tapered ribbons
+const APEX = new THREE.Vector3(-0.4, 0, -2.85);
+function ribbon(points, widthFn, thickFn, segs = 90, radial = 16) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, p = curve.getPointAt(t), T = curve.getTangentAt(t);
+    const N = p.clone().normalize(); N.sub(T.clone().multiplyScalar(N.dot(T))).normalize();
+    const B = new THREE.Vector3().crossVectors(T, N).normalize();
+    const w = widthFn(t), h = thickFn(t);
+    for (let j = 0; j <= radial; j++) {
+      const a = j / radial * TAU, cx = Math.cos(a) * w, cy = Math.sin(a) * h + h * 0.6;
+      pos.push(p.x + B.x * cx + N.x * cy, p.y + B.y * cx + N.y * cy, p.z + B.z * cx + N.z * cy);
+      uv.push(j / radial, 1 - t);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) {
+    const a = i * (radial + 1) + j, b = a + 1, c = a + radial + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const muscleMat = mat({ color: 0xffffff, map: makeMuscleTexture(), roughness: 0.5, clearcoat: 0.25, sheen: 0.5, sheenColor: new THREE.Color('#ff9c8f'), side: THREE.DoubleSide });
+const MUSCLE_LABEL_POS = new THREE.Vector3();
+[0, 90, 180, 270].forEach((phd, k) => {
+  const ph = phd * DEG, R = 1.03;
+  const onGlobe = a => new THREE.Vector3(Math.sin(a * DEG) * Math.cos(ph) * R, Math.sin(a * DEG) * Math.sin(ph) * R, Math.cos(a * DEG) * R);
+  const p5 = onGlobe(142);
+  const pts = [onGlobe(56), onGlobe(78), onGlobe(102), onGlobe(124), p5, p5.clone().lerp(APEX, 0.45), APEX.clone().add(new THREE.Vector3(Math.cos(ph) * 0.12, Math.sin(ph) * 0.12, 0))];
+  const g = ribbon(pts, t => (0.075 + 0.13 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5)) * (1 - 0.72 * smooth(0.45, 1, t)), t => 0.012 + 0.05 * smooth(0, 0.4, t) * (1 - 0.6 * smooth(0.6, 1, t)));
+  const m = new THREE.Mesh(g, muscleMat); m.visible = false; eye.add(m); addPart('muscles', m, 'muscles');
+  if (phd === 90) MUSCLE_LABEL_POS.copy(onGlobe(98)).multiplyScalar(1.03);
+});
+
+// Highlight markers (for sub-regions)
+const markerMat = new THREE.MeshBasicMaterial({ color: '#0a84ff', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+markerMat.clippingPlanes = CLIP;
+function makeMarker(pos, normalTowards, radius) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 64), markerMat);
+  m.position.copy(pos); m.lookAt(normalTowards); m.scale.setScalar(radius); m.visible = false; m.renderOrder = 8; m.userData.r = radius; eye.add(m); return m;
+}
+const MARKERS = {
+  macula: makeMarker(MAC_DIR.clone().multiplyScalar(0.948), new THREE.Vector3(0, 0, 0), 0.1),
+  disc: makeMarker(DISC_DIR.clone().multiplyScalar(0.948), new THREE.Vector3(0, 0, 0), 0.085),
+  pupil: makeMarker(new THREE.Vector3(0, 0, IRIS_Z + 0.004), new THREE.Vector3(0, 0, 5), 0.2),
+};
+
+// Aqueous humor particles
+const AQ_N = 360;
+const aqPath = new THREE.SplineCurve([
+  new THREE.Vector2(0.56, 0.66), new THREE.Vector2(0.42, 0.735), new THREE.Vector2(0.24, 0.765), new THREE.Vector2(0.14, 0.81),
+  new THREE.Vector2(0.17, 0.94), new THREE.Vector2(0.36, 0.915), new THREE.Vector2(0.5, 0.855), new THREE.Vector2(0.545, 0.83),
+]);
+const AQ_LUT = aqPath.getSpacedPoints(240);
+const aqPos = new Float32Array(AQ_N * 3), aqCol = new Float32Array(AQ_N * 3);
+const aqState = Array.from({ length: AQ_N }, () => ({ phi: Math.random() * TAU, t: Math.random(), sp: 0.07 + Math.random() * 0.05, j: (Math.random() - 0.5) * 0.03 }));
+const aqGeo = new THREE.BufferGeometry();
+aqGeo.setAttribute('position', new THREE.BufferAttribute(aqPos, 3));
+aqGeo.setAttribute('color', new THREE.BufferAttribute(aqCol, 3));
+const aqMat = new THREE.PointsMaterial({ size: 0.024, map: makeDotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+aqMat.clippingPlanes = CLIP;
+const aqPoints = new THREE.Points(aqGeo, aqMat); aqPoints.renderOrder = 5; aqPoints.frustumCulled = false; eye.add(aqPoints); addLayer('aqueous', aqPoints);
+
+// ---------- Axial length (myopia / hyperopia): stretch the posterior globe along z ----------
+let axialF = 1;
+const stretchZ = z => z < 0 ? z * axialF : z;
+const STRETCH = [sclera, choroid, vitreous, ...partMeshes.muscles].map(m => ({ g: m.geometry, p: Float32Array.from(m.geometry.attributes.position.array), n: Float32Array.from(m.geometry.attributes.normal.array) }));
+const retinaBaseN = Float32Array.from(retinaGeo.attributes.normal.array);
+function stretchGeo(g, bp, bn) {
+  const pa = g.attributes.position.array, na = g.attributes.normal.array, f = axialF;
+  for (let i = 0; i < pa.length; i += 3) {
+    const z = bp[i + 2];
+    pa[i] = bp[i]; pa[i + 1] = bp[i + 1]; pa[i + 2] = z < 0 ? z * f : z;
+    let nx = bn[i], ny = bn[i + 1], nz = z < 0 ? bn[i + 2] / f : bn[i + 2];
+    const l = Math.hypot(nx, ny, nz) || 1; na[i] = nx / l; na[i + 1] = ny / l; na[i + 2] = nz / l;
+  }
+  g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.computeBoundingSphere();
+}
+const NERVE_Z0 = DISC_DIR.z * 0.9, nerveCap0 = nerveCap.position.clone();
+const MARKER0 = { macula: MARKERS.macula.position.clone(), disc: MARKERS.disc.position.clone() };
+function applyAxial() {
+  for (const s of STRETCH) stretchGeo(s.g, s.p, s.n);
+  const dz = NERVE_Z0 * (axialF - 1);
+  nerve.position.z = dz; nerveCap.position.copy(nerveCap0); nerveCap.position.z += dz;
+  for (const k in MARKER0) { MARKERS[k].position.copy(MARKER0[k]); MARKERS[k].position.z = stretchZ(MARKER0[k].z); }
+}
+
+// ---------- Light rays & corrective spectacle lens ----------
+const RAY_H = [-0.18, -0.115, -0.05, 0.05, 0.115, 0.18], RAY_X = -0.012, RAY_MAX = 48;
+const COL_A = new THREE.Color('#7ff6ff'), COL_B = new THREE.Color('#ff7eb6');
+const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true); cylGeo.translate(0, 0.5, 0);
+const rayMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+const rays = new THREE.InstancedMesh(cylGeo, rayMat, RAY_MAX); rays.frustumCulled = false; rays.visible = false; rays.renderOrder = 9; eye.add(rays);
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false });
+const ghost = new THREE.InstancedMesh(cylGeo, ghostMat, 16); ghost.frustumCulled = false; ghost.visible = false; ghost.renderOrder = 9; eye.add(ghost);
+for (let i = 0; i < RAY_MAX; i++) rays.setColorAt(i, COL_A);
+for (let i = 0; i < 16; i++) ghost.setColorAt(i, COL_A);
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
+function setSegP(im, i, p1, p2, r, col) {
+  _a.copy(p1); _d.subVectors(p2, p1); const L = _d.length();
+  _q.setFromUnitVectors(_up, L > 1e-6 ? _d.normalize() : _up); _s.set(r, Math.max(L, 1e-4), r); _m.compose(_a, _q, _s); im.setMatrixAt(i, _m); im.setColorAt(i, col);
+}
+const focusGeo = new THREE.BufferGeometry(); focusGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); focusGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3));
+const focusDot = new THREE.Points(focusGeo, new THREE.PointsMaterial({ size: 0.16, map: makeDotTexture(), vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+focusDot.visible = false; focusDot.renderOrder = 10; focusDot.frustumCulled = false; eye.add(focusDot);
+const SPEC_Z = 1.5, SPEC_R = 0.44;
+const specMat = mat({ color: '#d8ecff', transparent: true, opacity: 0.32, roughness: 0.03, clearcoat: 1, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide });
+specMat.clippingPlanes = [planeZ];
+const spec = new THREE.Mesh(new THREE.BufferGeometry(), specMat); spec.position.z = SPEC_Z; spec.visible = false; spec.renderOrder = 7; eye.add(spec);
+const specRim = new THREE.Mesh(new THREE.TorusGeometry(SPEC_R + 0.012, 0.014, 10, 96), mat({ color: '#2c2c2e', roughness: 0.35, metalness: 0.6 }));
+specRim.material.clippingPlanes = [planeZ]; specRim.position.z = SPEC_Z; specRim.visible = false; eye.add(specRim);
+let specKey = '';
+function buildSpec(type, s) {
+  const key = type + Math.round(s * 50); if (key === specKey) return; specKey = key;
+  const R = SPEC_R, NR = 18, NS = 72, b = 0.11 * s;
+  const T = (x, y) => { const r2 = (x * x + y * y) / (R * R); return type === 'myopia' ? 0.018 + b * r2 : type === 'astig' ? 0.018 + b * (y * y) / (R * R) : 0.018 + b * (1 - r2); };
+  const pos = [], idx = [], ring = NS + 1;
+  for (const side of [1, -1]) for (let i = 0; i <= NR; i++) for (let j = 0; j <= NS; j++) {
+    const r = i / NR * R, a = j / NS * TAU, x = Math.cos(a) * r, y = Math.sin(a) * r; pos.push(x, y, side * T(x, y) / 2);
+  }
+  const off = (NR + 1) * ring;
+  for (const o of [0, off]) for (let i = 0; i < NR; i++) for (let j = 0; j < NS; j++) { const a = o + i * ring + j, c = a + ring; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  for (let j = 0; j < NS; j++) { const a = NR * ring + j, c = off + NR * ring + j; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  spec.geometry.dispose(); spec.geometry = g;
+}
+const corneaZAt = r => CORNEA_Z + Math.sqrt(Math.max(0, CORNEA_R * CORNEA_R - r * r));
+const _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3(), _F = new THREE.Vector3(), _u = new THREE.Vector3();
+// Trace one ray along a meridian: (dx,dy) is the meridian direction, h the height, Fz the focal depth.
+function traceRay(ctx, dx, dy, h, Fz, corr, col, near) {
+  const ox = dx === 0 ? RAY_X : 0, oy = dy === 0 ? 0.004 : 0;
+  const P = (u, z, out) => out.set(ox + u * dx, oy + u * dy, z);
+  const hc = h * (1 + corr), zc = corneaZAt(Math.abs(hc)), zs = SPEC_Z;
+  if (near) { const z0 = 2.45; P(0, z0, _p0); P(h * (z0 - zs) / (z0 - zc), zs, _p1); }
+  else { P(h, 2.35, _p0); P(h, zs, _p1); }
+  P(hc, zc, _p2);
+  const F2z = Fz - 0.9, zl = LENS_Z + 0.1, ul = hc - hc * (zc - zl) / (zc - F2z);
+  P(ul, zl, _p3); P(0, Fz, _F);
+  _u.subVectors(_F, _p3).normalize(); _p4.copy(_p3);
+  let hit = false;
+  for (let k = 0; k < 900; k++) {
+    _p4.addScaledVector(_u, 0.004);
+    if (_p4.z < 0 && _p4.x * _p4.x + _p4.y * _p4.y + (_p4.z / axialF) ** 2 >= RET_R * RET_R) { hit = true; break; }
+  }
+  const r = 0.0055;
+  setSegP(rays, ctx.n++, _p0, _p1, r, col); setSegP(rays, ctx.n++, _p1, _p2, r, col); setSegP(rays, ctx.n++, _p2, _p3, r, col); setSegP(rays, ctx.n++, _p3, _p4, r, col);
+  if (hit && _p4.z > Fz + 0.01 && ctx.g < 16) { ctx.ghost = true; setSegP(ghost, ctx.g++, _p4, _F, 0.004, col); }
+}
+function updateOptics() {
+  const key = state.sel && state.sel.type === 'disease' && DISEASES[state.sel.key].refractive ? state.sel.key : null;
+  const show = !!key && !quiz.active;
+  rays.visible = focusDot.visible = show;
+  const s = key ? sev[key] : 0;
+  const correcting = show && state.correct && state.mode === 'disease' && s > 0.02;
+  spec.visible = specRim.visible = correcting;
+  if (!show) { ghost.visible = false; return; }
+  if (correcting) buildSpec(key, s);
+  const ctx = { n: 0, g: 0, ghost: false };
+  const fa = focusGeo.attributes.position.array, fc = focusGeo.attributes.color.array; let nf = 0;
+  const dot = (x, y, z, col, k = 1) => { fa.set([x, y, z], nf * 3); fc.set([col.r * k, col.g * k, col.b * k], nf * 3); nf++; };
+  const W = new THREE.Color(1, 1, 1);
+  if (key === 'astig') {
+    const FzA = correcting ? -RET_R : -RET_R + 0.3 * s, FzB = -RET_R;
+    for (const h of RAY_H) traceRay(ctx, 0, 1, h, FzA, 0, COL_A, false);
+    for (const h of [0.05, 0.115, 0.18]) traceRay(ctx, -1, 0, h, FzB, 0, COL_B, false);
+    dot(RAY_X, 0, FzA, COL_A); dot(0, 0.004, FzB, COL_B);
+  } else if (key === 'presbyopia') {
+    const Fz = correcting ? -RET_R : -RET_R - 0.32 * s;
+    for (const h of RAY_H) traceRay(ctx, 0, 1, h, Fz, 0, COL_A, true);
+    dot(RAY_X, 0, Fz, W, ctx.ghost ? 0.5 : 1); dot(RAY_X, 0, 2.45, new THREE.Color('#ffe066'));
+  } else {
+    const Fz = correcting ? -RET_R * axialF : -RET_R;
+    const corr = correcting ? (key === 'myopia' ? 0.13 * s : -0.1 * s) : 0;
+    for (const h of RAY_H) traceRay(ctx, 0, 1, h, Fz, corr, COL_A, false);
+    dot(RAY_X, 0, Fz, W, ctx.ghost ? 0.5 : 1);
+  }
+  rays.count = ctx.n; ghost.count = ctx.g; ghost.visible = ctx.ghost;
+  rays.instanceMatrix.needsUpdate = true; rays.instanceColor.needsUpdate = true;
+  ghost.instanceMatrix.needsUpdate = true; ghost.instanceColor.needsUpdate = true;
+  focusGeo.setDrawRange(0, nf); focusGeo.attributes.position.needsUpdate = true; focusGeo.attributes.color.needsUpdate = true;
+}
+
+// ---------- Astigmatism: toric cornea ----------
+const corneaBase = Float32Array.from(corneaGeo.attributes.position.array);
+function applyAstig(s) {
+  const pa = corneaGeo.attributes.position.array;
+  for (let i = 0; i < pa.length; i += 3) {
+    const x = corneaBase[i], y = corneaBase[i + 1], z = corneaBase[i + 2], r2 = (x * x + y * y) / 0.3025;
+    pa[i] = x; pa[i + 1] = y; pa[i + 2] = z + 0.85 * s * (y * y - x * x) * Math.max(0, 1 - r2);
+  }
+  corneaGeo.attributes.position.needsUpdate = true; corneaGeo.computeVertexNormals();
+}
+
+// Soft contact shadow
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), new THREE.MeshBasicMaterial({ map: makeShadowTexture(), transparent: true, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.set(-0.2, -1.55, -0.3); scene.add(shadow);
+
+/* =====================================================================
+   State
+   ===================================================================== */
+const state = {
+  mode: 'normal', disease: 'cataract', severity: 0.75, cut: 'none', labels: true, rotate: false,
+  sel: null, tab: 'anatomy', correct: false, layers: Object.fromEntries(LAYERS.map(l => [l[0], l[3]])),
+};
+const sev = { cataract: 0, glaucoma: 0, amd: 0, dr: 0, rd: 0, myopia: 0, hyperopia: 0, astig: 0, presbyopia: 0 };
+let astigApplied = -1, accom = 0;
+let axialApplied = -1;
+const drawn = { glaucoma: -1, amd: -1, dr: -1, rd: -1 };
+let rdApplied = -1;
+
+/* =====================================================================
+   Disease effects (3D)
+   ===================================================================== */
+const RD_C = new THREE.Vector3(Math.sin(55 * DEG) * Math.cos(120 * DEG), Math.sin(55 * DEG) * Math.sin(120 * DEG), -Math.cos(55 * DEG));
+function applyRD(s) {
+  const pos = retinaGeo.attributes.position, b = retinaBase;
+  const Rr = 0.3 + 0.62 * s, amt = 0.2 * Math.min(1, s * 1.5);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const bx = b[i * 3], by = b[i * 3 + 1], bz = b[i * 3 + 2];
+    if (amt <= 0) { pos.setXYZ(i, bx, by, stretchZ(bz)); continue; }
+    v.set(bx, by, bz).divideScalar(RET_R);
+    const ang = Math.acos(clamp(v.dot(RD_C), -1, 1));
+    let w = 1 - smooth(Rr * 0.5, Rr, ang);
+    if (w <= 0) { pos.setXYZ(i, bx, by, stretchZ(bz)); continue; }
+    const th = Math.acos(clamp(-v.z, -1, 1));
+    w *= 1 - smooth(1.85, 2.15, th);
+    w *= smooth(0.07, 0.17, Math.acos(clamp(v.dot(DISC_DIR), -1, 1)));
+    const ph = Math.atan2(v.y, v.x);
+    const d = amt * w * (1 + 0.22 * Math.sin(ph * 9 + th * 7));
+    const k = (RET_R - d) / RET_R;
+    pos.setXYZ(i, bx * k, by * k, stretchZ(bz * k));
+  }
+  pos.needsUpdate = true; retinaGeo.computeBoundingSphere();
+  if (amt > 0) retinaGeo.computeVertexNormals();
+  else { retinaGeo.attributes.normal.array.set(retinaBaseN); const na = retinaGeo.attributes.normal.array; if (axialF !== 1) for (let i = 0; i < na.length; i += 3) if (b[i + 2] < 0) { na[i + 2] /= axialF; const l = Math.hypot(na[i], na[i + 1], na[i + 2]); na[i] /= l; na[i + 1] /= l; na[i + 2] /= l; } retinaGeo.attributes.normal.needsUpdate = true; }
+}
+
+function redrawFundus() {
+  const g = fundusCv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(fundusBase, 0, 0); degCtx(g);
+  if (sev.glaucoma > 0.002) drawGlaucoma(g, sev.glaucoma);
+  if (sev.amd > 0.002) drawAMD(g, sev.amd);
+  if (sev.dr > 0.002) drawDR(g, sev.dr);
+  if (sev.rd > 0.002) drawRD(g, sev.rd);
+  fundusTex.needsUpdate = true;
+  for (const k in drawn) drawn[k] = sev[k];
+}
+
+function updateDiseaseVisuals() {
+  const c = sev.cataract;
+  lensMat.color.lerpColors(LENS_CLEAR, LENS_CAT, Math.min(1, c * 1.1));
+  lensMat.opacity = lerp(0.3, 0.97, c);
+  lensMat.roughness = lerp(0.06, 0.65, c);
+  lensMat.clearcoat = lerp(1, 0.3, c);
+  // presbyopia: a young lens rounds up (accommodates) for the near object; a stiff lens can't
+  const pOpen = state.sel && state.sel.type === 'disease' && state.sel.key === 'presbyopia';
+  const accT = pOpen ? 1 - sev.presbyopia : 0;
+  accom += (accT - accom) * 0.08;
+  lens.scale.set(1 - 0.06 * accom, 1 - 0.06 * accom, 1 + 0.32 * accom);
+  if (sev.presbyopia > 0.001) lensMat.color.lerp(new THREE.Color('#f2d79c'), 0.45 * sev.presbyopia);
+  if (Math.abs(astigApplied - sev.astig) > 0.003 || (sev.astig === 0 && astigApplied > 0)) { applyAstig(sev.astig); astigApplied = sev.astig; }
+  const gl = sev.glaucoma;
+  angleMat.color.lerpColors(ANGLE_OK, ANGLE_BAD, gl);
+  angleMat.emissive.setRGB(0.45 * gl, 0.05 * gl, 0.03 * gl);
+  nerveMat.color.lerpColors(NERVE_OK, NERVE_BAD, gl * 0.9);
+  let dirty = false;
+  for (const k in drawn) if (Math.abs(drawn[k] - sev[k]) > 0.004 || (sev[k] === 0 && drawn[k] > 0)) dirty = true;
+  if (dirty) redrawFundus();
+  const f = 1 + 0.18 * sev.myopia - 0.13 * sev.hyperopia;
+  const axialChanged = Math.abs(f - axialApplied) > 0.0008 || (f === 1 && axialApplied !== 1);
+  if (axialChanged) { axialF = f; axialApplied = f; applyAxial(); }
+  if (axialChanged || Math.abs(rdApplied - sev.rd) > 0.004 || (sev.rd === 0 && rdApplied > 0)) { applyRD(sev.rd); rdApplied = sev.rd; }
+}
+
+function updateAqueous(dt, time) {
+  const g = sev.glaucoma, hl = state.sel && state.sel.key === 'aqueous';
+  const base = hl ? 1.7 : 1;
+  aqMat.size = hl ? 0.032 : 0.024;
+  for (let i = 0; i < AQ_N; i++) {
+    const p = aqState[i];
+    let sp = p.sp;
+    if (p.t > 0.7) sp *= 1 - 0.94 * g * smooth(0.7, 0.86, p.t);
+    p.t += dt * sp;
+    if (p.t >= 1) { p.t = 0; p.phi = Math.random() * TAU; }
+    const li = Math.min(AQ_LUT.length - 1, Math.floor(p.t * (AQ_LUT.length - 1)));
+    let r = AQ_LUT[li].x + p.j, z = AQ_LUT[li].y;
+    if (z > 0.77 && z < 0.83 && r < 0.3) r = Math.min(r, pupilR * 0.82);
+    const wob = Math.sin(time * 1.3 + i) * 0.006;
+    aqPos[i * 3] = Math.cos(p.phi) * (r + wob); aqPos[i * 3 + 1] = Math.sin(p.phi) * (r + wob); aqPos[i * 3 + 2] = z;
+    const fade = smooth(0, 0.05, p.t) * (1 - smooth(0.96, 1, p.t));
+    const warm = g * smooth(0.7, 0.9, p.t);
+    const b = fade * base * 0.85;
+    aqCol[i * 3] = lerp(0.35, 1.0, warm) * b; aqCol[i * 3 + 1] = lerp(0.8, 0.6, warm) * b; aqCol[i * 3 + 2] = lerp(1.0, 0.25, warm) * b;
+  }
+  aqGeo.attributes.position.needsUpdate = true; aqGeo.attributes.color.needsUpdate = true;
+}
+
+/* =====================================================================
+   Highlighting
+   ===================================================================== */
+const HL_COLOR = new THREE.Color('#0a84ff');
+const flash = { key: null, color: new THREE.Color(), until: 0 };
+let hlKey = null;
+function matsOf(key) { return (partMeshes[key] || []).map(m => m.material).filter((m, i, a) => m && 'emissive' in m && a.indexOf(m) === i); }
+const baseEmissive = new Map();
+function restoreEmissive() { baseEmissive.forEach((v, m) => { m.emissive.copy(v.c); m.emissiveIntensity = v.i; }); baseEmissive.clear(); }
+function updateHighlight(time) {
+  restoreEmissive();
+  Object.values(MARKERS).forEach(m => m.visible = false);
+  const now = performance.now();
+  const key = flash.until > now ? flash.key : hlKey;
+  if (!key) return;
+  const col = flash.until > now ? flash.color : HL_COLOR;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+  if (MARKERS[key]) {
+    const m = MARKERS[key]; m.visible = true; markerMat.color.copy(col); markerMat.opacity = 0.65 + 0.35 * pulse;
+    const r = key === 'pupil' ? pupilR + 0.01 : m.userData.r; m.scale.setScalar(r * (1 + 0.08 * pulse));
+    return;
+  }
+  for (const m of matsOf(key)) {
+    baseEmissive.set(m, { c: m.emissive.clone(), i: m.emissiveIntensity });
+    m.emissive.copy(col); m.emissiveIntensity = 0.22 + 0.28 * pulse;
+  }
+}
+
+/* =====================================================================
+   Camera: fly-to, cutaway, layout offset
+   ===================================================================== */
+const fly = { active: false, t: 0, dur: 1, p0: new THREE.Vector3(), p1: new THREE.Vector3(), t0: new THREE.Vector3(), t1: new THREE.Vector3() };
+const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function flyTo(name, dur = 1.15) {
+  const v = VIEWS[name]; if (!v) return;
+  fly.p0.copy(camera.position); fly.t0.copy(controls.target);
+  fly.t1.fromArray(v.t); fly.p1.fromArray(v.p).sub(fly.t1).multiplyScalar(1.14).add(fly.t1);
+  fly.t = 0; fly.dur = reduceMotion ? 0.01 : dur; fly.active = true;
+}
+controls.addEventListener('start', () => { fly.active = false; if (state.rotate) setRotate(false); });
+
+const clipCur = { x: 1.6, z: 1.6 };
+function setCut(c) { if (!c || !CUTS[c]) return; state.cut = c; setSeg($('#cutSeg'), c); }
+
+const layout = { ox: 0, oy: 0, fov: 32 };
+let sheetPx = 0;
+function layoutTarget() {
+  const W = innerWidth, H = innerHeight;
+  let ox = 0, oy = 0, visW = W, visH = H - 70;
+  if (isMobile()) { oy = (sheetPx - 58) / 2; visH = H - sheetPx - 120; }
+  else if (!document.body.classList.contains('panel-hidden')) { const pw = $('#panel').offsetWidth + 16; ox = pw / 2; visW = W - pw; }
+  const t1 = Math.tan(23 * DEG) * H / Math.max(visW, 220);
+  const t2 = Math.tan(18.5 * DEG) * H / Math.max(visH, 180);
+  const fov = 2 * Math.atan(Math.max(t1, t2, Math.tan(15 * DEG))) / DEG;
+  return { ox, oy, fov: Math.min(fov, 95) };
+}
+function resize() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  if (isMobile()) { if (!sheetPx) setSheet('h', false); else setSheet(sheetState, false); }
+}
+addEventListener('resize', resize);
+
+/* =====================================================================
+   Labels
+   ===================================================================== */
+const LABELS = [
+  { k: 'cornea', p: [0, 0.43, 0.935], layer: 'cornea' },
+  { k: 'iris', p: [0, -0.42, IRIS_Z] },
+  { k: 'pupil', p: [0, 0, IRIS_Z + 0.01] },
+  { k: 'lens', p: [0, 0.2, 0.64], inside: true },
+  { k: 'ciliary', p: [0, -0.6, 0.66], inside: true },
+  { k: 'angle', p: [0, 0.55, 0.83], inside: true },
+  { k: 'sclera', p: [0, 0.86, 0.5], layer: 'sclera' },
+  { k: 'choroid', p: [0, 0.6, -0.755], inside: true, layer: 'choroid' },
+  { k: 'retina', p: [0, -0.7, -0.64], inside: true, layer: 'retina' },
+  { k: 'vitreous', p: [0, 0.22, -0.25], inside: true, layer: 'vitreous' },
+  { k: 'macula', p: [0, 0, -0.945], inside: true, layer: 'retina' },
+  { k: 'disc', p: DISC_DIR.clone().multiplyScalar(0.945).toArray(), inside: true, layer: 'retina', left: true },
+  { k: 'nerve', p: nerveCurve.getPoint(0.62).toArray(), layer: 'nerve', n: [0.1, 0.5, -1] },
+  { k: 'muscles', p: MUSCLE_LABEL_POS.toArray(), layer: 'muscles' },
+].map(l => {
+  const el = document.createElement('div');
+  el.className = 'lbl' + (l.left ? ' left' : ''); el.innerHTML = `<i></i><b></b><span>${PARTS[l.k].name}</span>`;
+  el.addEventListener('click', e => { e.stopPropagation(); if (quiz.active) return; openPart(l.k, { fly: false }); });
+  $('#labels').appendChild(el);
+  const pos = new THREE.Vector3().fromArray(l.p);
+  return { ...l, el, pos, z0: pos.z, n: l.n ? new THREE.Vector3().fromArray(l.n).normalize() : pos.clone().normalize(), vis: false, x: 0, y: 0 };
+});
+const _v = new THREE.Vector3(), _c = new THREE.Vector3();
+function updateLabels() {
+  const W = innerWidth, H = innerHeight;
+  const cutActive = clipCur.x < 1.2 || clipCur.z < 1.2;
+  const show = state.labels && !quiz.active && !introRunning;
+  for (const l of LABELS) {
+    let vis = show;
+    if (vis && l.layer && !state.layers[l.layer]) vis = false;
+    l.pos.z = l.k === 'nerve' ? l.z0 + NERVE_Z0 * (axialF - 1) : stretchZ(l.z0);
+    if (vis && (l.pos.x > clipCur.x + 0.02 || l.pos.z > clipCur.z + 0.02)) vis = false;
+    if (vis && l.inside && !cutActive) vis = false;
+    if (vis && !l.inside) { _c.copy(camera.position).sub(l.pos).normalize(); if (l.n.dot(_c) < (cutActive ? -0.35 : -0.15)) vis = false; }
+    if (vis) {
+      _v.copy(l.pos).project(camera);
+      if (_v.z > 1) vis = false;
+      const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
+      l.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)${l.left ? ' translateX(-100%)' : ''}`;
+    }
+    if (vis !== l.vis) { l.vis = vis; l.el.classList.toggle('vis', vis); l.el.classList.toggle('off', !vis); }
+    l.el.classList.toggle('sel', hlKey === l.k);
+  }
+}
+
+/* =====================================================================
+   Picking
+   ===================================================================== */
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const GLASS = new Set(['cornea', 'vitreous']);
+function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function pick(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(pickables, false).filter(h => isShown(h.object) && h.point.x <= clipCur.x + 1e-3 && h.point.z <= clipCur.z + 1e-3);
+  if (!hits.length) return null;
+  const hit = hits.find(h => !GLASS.has(h.object.userData.part)) || hits[0];
+  let k = hit.object.userData.part;
+  if (k === 'retina') {
+    const d = hit.point.clone().normalize();
+    if (d.angleTo(MAC_DIR) < 7 * DEG) k = 'macula';
+    else if (d.angleTo(DISC_DIR) < 6 * DEG) k = 'disc';
+  }
+  return k;
+}
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; closeLayers(); });
+canvas.addEventListener('pointerup', e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dtm = performance.now() - down.t; down = null;
+  if (moved > 7 || dtm > 600) return;
+  const k = pick(e.clientX, e.clientY);
+  if (quiz.active) { if (k) quizAnswer(k); return; }
+  if (k) openPart(k, { fly: false });
+});
+let hoverQueued = null;
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') hoverQueued = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerleave', () => { hoverQueued = null; $('#tip').classList.remove('show'); canvas.style.cursor = ''; });
+function processHover() {
+  if (!hoverQueued) return;
+  const { x, y } = hoverQueued; hoverQueued = null;
+  if (down && (Math.abs(down.x - x) > 3)) { $('#tip').classList.remove('show'); return; }
+  const k = pick(x, y), tip = $('#tip');
+  if (k && !quiz.active) { tip.textContent = PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
+  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : 'grab'; }
+}
+
+/* =====================================================================
+   Vision simulator
+   ===================================================================== */
+const VW = 640, VH = 400, SC = 2, PW = VW * SC, PH = VH * SC;
+const FILTER_OK = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+const sceneCv = (() => {
+  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'), r = rng(21); g.scale(SC, SC);
+  let gr = g.createLinearGradient(0, 0, 0, VH * 0.6); gr.addColorStop(0, '#5aa9ef'); gr.addColorStop(1, '#cfe9ff');
+  g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+  gr = g.createRadialGradient(525, 72, 0, 525, 72, 90); gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.25, 'rgba(255,240,180,.9)'); gr.addColorStop(1, 'rgba(255,240,180,0)');
+  g.fillStyle = gr; g.fillRect(400, 0, 240, 200); g.fillStyle = '#fffbe8'; circle(g, 525, 72, 22);
+  g.fillStyle = 'rgba(255,255,255,.9)';
+  [[120, 70, 1], [250, 45, 0.7], [380, 95, 0.8]].forEach(([x, y, s]) => { for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(x + (i - 2) * 22 * s, y + Math.sin(i * 2) * 6 * s, 30 * s, 16 * s, 0, 0, TAU); g.fill(); } });
+  g.fillStyle = '#8eaed0'; g.beginPath(); g.moveTo(0, 230); [[70, 170], [140, 205], [230, 150], [320, 200], [400, 165], [500, 210], [580, 175], [640, 200], [640, 260], [0, 260]].forEach(p => g.lineTo(...p)); g.fill();
+  gr = g.createLinearGradient(0, 220, 0, VH); gr.addColorStop(0, '#7bbf5a'); gr.addColorStop(1, '#3f8a35'); g.fillStyle = gr;
+  g.beginPath(); g.moveTo(0, 245); g.quadraticCurveTo(200, 215, 330, 235); g.quadraticCurveTo(480, 255, 640, 228); g.lineTo(640, VH); g.lineTo(0, VH); g.fill();
+  g.fillStyle = '#6f7278'; g.beginPath(); g.moveTo(300, 238); g.lineTo(345, 238); g.lineTo(470, VH); g.lineTo(150, VH); g.fill();
+  g.strokeStyle = '#f3f3f3'; g.lineWidth = 3; g.setLineDash([16, 14]); g.beginPath(); g.moveTo(322, 240); g.lineTo(312, VH); g.stroke(); g.setLineDash([]);
+  // house (center)
+  g.fillStyle = '#f2e2c4'; g.fillRect(262, 170, 110, 72); g.fillStyle = '#c4473f'; g.beginPath(); g.moveTo(252, 172); g.lineTo(317, 128); g.lineTo(382, 172); g.fill();
+  g.fillStyle = '#7a4a2a'; g.fillRect(306, 204, 22, 38); g.fillStyle = '#9fd3ff'; g.fillRect(274, 185, 22, 18); g.fillRect(340, 185, 22, 18);
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(274, 185, 22, 18); g.strokeRect(340, 185, 22, 18);
+  // trees left
+  [[70, 250, 1.1], [130, 262, 0.9], [30, 275, 1.25]].forEach(([x, y, s]) => { g.fillStyle = '#6b4a2b'; g.fillRect(x - 5 * s, y - 10, 10 * s, 50 * s); g.fillStyle = '#2f7d36'; circle(g, x, y - 30 * s, 34 * s); g.fillStyle = '#48a149'; circle(g, x - 10 * s, y - 40 * s, 20 * s); });
+  // stop sign right
+  g.fillStyle = '#9a9a9a'; g.fillRect(520, 250, 6, 110);
+  g.fillStyle = '#d92b25'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g.lineTo(523 + Math.cos(a) * 34, 232 + Math.sin(a) * 34); } g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 19px -apple-system, Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STOP', 523, 233);
+  // street sign left of road
+  g.fillStyle = '#8a8a8a'; g.fillRect(218, 220, 4, 90); g.fillStyle = '#1f6f3f'; g.fillRect(170, 208, 100, 26); g.fillStyle = '#fff'; g.font = 'bold 15px -apple-system, Helvetica, Arial, sans-serif'; g.fillText('MAIN ST', 220, 222);
+  // flowers
+  for (let i = 0; i < 70; i++) { const x = r() * VW, y = 300 + r() * 100; if (x > 140 && x < 480 && y < 400) continue; g.fillStyle = ['#ff5a7a', '#ffd23f', '#ffffff', '#b07cff'][i % 4]; circle(g, x, y, 2.5 + r() * 2.5); }
+  return cv;
+})();
+const nearCv = (() => {
+  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'); g.scale(SC, SC);
+  g.translate(320, 340); g.rotate(-0.03);
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 6;
+  g.fillStyle = '#fbfaf6'; g.beginPath(); g.roundRect ? g.roundRect(-100, -54, 200, 116, 10) : g.rect(-100, -54, 200, 116); g.fill();
+  g.shadowColor = 'transparent';
+  g.fillStyle = '#1c1c1e'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.font = 'bold 15px -apple-system, Helvetica, Arial, sans-serif'; g.fillText('Daily Reader', -86, -30);
+  g.font = '10.5px -apple-system, Helvetica, Arial, sans-serif'; g.fillStyle = '#3a3a3c';
+  ['Reading a menu, a phone or a', 'book depends on the eye bringing', 'close objects into sharp focus on', 'the retina. Small print is the first', 'thing to blur when it cannot.'].forEach((t, i) => g.fillText(t, -86, -12 + i * 13.5));
+  g.fillStyle = '#c4473f'; g.fillRect(-86, 54, 40, 3);
+  return cv;
+})();
+const fullCv = (() => { const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const g = cv.getContext('2d'); g.drawImage(sceneCv, 0, 0); g.drawImage(nearCv, 0, 0); return cv; })();
+const tmpCv = document.createElement('canvas'), tmpG = tmpCv.getContext('2d');
+const copyCv = document.createElement('canvas'); copyCv.width = PW; copyCv.height = PH; const copyG = copyCv.getContext('2d');
+function blurDraw(g, src, px, base = true) {
+  if (px < 0.35) { g.drawImage(src, 0, 0, VW, VH); return; }
+  if (FILTER_OK) { if (base) g.drawImage(src, 0, 0, VW, VH); g.filter = `blur(${(px * SC).toFixed(2)}px)`; g.drawImage(src, 0, 0, VW, VH); g.filter = 'none'; return; }
+  const f = 1 + px * 0.75, w = Math.max(4, Math.round(VW / f)), h = Math.max(4, Math.round(VH / f));
+  tmpCv.width = w; tmpCv.height = h; tmpG.imageSmoothingEnabled = true; tmpG.imageSmoothingQuality = 'high';
+  tmpG.drawImage(src, 0, 0, w, h); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(tmpCv, 0, 0, VW, VH);
+}
+function renderVision(cv, d, s) {
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+  g.clearRect(0, 0, PW, PH); g.setTransform(SC, 0, 0, SC, 0, 0);
+  const cx = VW / 2, cy = VH / 2, D = Math.hypot(VW, VH) / 2, r = rng(99);
+  if (!d || s <= 0.001) { g.drawImage(fullCv, 0, 0, VW, VH); return; }
+  if (d === 'myopia' || d === 'hyperopia' || d === 'presbyopia') {
+    const far = d === 'myopia' ? 1 + 9 * s : d === 'hyperopia' ? 1.8 * s * s : 0, near = d === 'myopia' ? 0.25 * s : d === 'hyperopia' ? 0.8 + 5.5 * s : 0.6 + 6 * s;
+    blurDraw(g, sceneCv, far);
+    if (near < 0.35) g.drawImage(nearCv, 0, 0, VW, VH); else blurDraw(g, nearCv, near, false);
+  } else if (d === 'astig') {
+    blurDraw(g, fullCv, 0.4 + 1.4 * s);
+    const k = 2 + 9 * s;
+    g.globalAlpha = 0.3; for (const o of [-1, -0.5, 0.5, 1]) g.drawImage(fullCv, 0, o * k, VW, VH);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'screen';
+    const gr = g.createLinearGradient(0, 72 - 120 * s, 0, 72 + 120 * s); gr.addColorStop(0, 'rgba(255,250,225,0)'); gr.addColorStop(0.5, `rgba(255,250,225,${0.9 * s})`); gr.addColorStop(1, 'rgba(255,250,225,0)');
+    g.fillStyle = gr; g.fillRect(519, 72 - 120 * s, 12, 240 * s);
+    g.globalCompositeOperation = 'source-over';
+  } else if (d === 'cataract') {
+    blurDraw(g, fullCv, 0.8 + 6.5 * s);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgba(255,${Math.round(222 - 40 * s)},${Math.round(150 - 70 * s)},${0.75 * s})`; g.fillRect(0, 0, VW, VH);
+    g.globalCompositeOperation = 'screen'; g.fillStyle = `rgba(255,244,220,${0.1 + 0.32 * s})`; g.fillRect(0, 0, VW, VH);
+    const gr = g.createRadialGradient(525, 72, 0, 525, 72, 60 + 220 * s); gr.addColorStop(0, `rgba(255,252,235,${0.95 * s})`); gr.addColorStop(1, 'rgba(255,250,230,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+    g.globalCompositeOperation = 'source-over';
+  } else if (d === 'glaucoma') {
+    blurDraw(g, fullCv, 1.5 + 3 * s);
+    const r0 = lerp(0.95, 0.13, s) * D;
+    g.save(); g.beginPath(); g.arc(cx, cy, r0 * 1.02, 0, TAU); g.clip(); g.drawImage(fullCv, 0, 0, VW, VH); g.restore();
+    const gr = g.createRadialGradient(cx, cy, r0 * 0.85, cx, cy, r0 + D * 0.38);
+    gr.addColorStop(0, 'rgba(14,14,16,0)'); gr.addColorStop(0.45, 'rgba(14,14,16,.7)'); gr.addColorStop(1, 'rgba(10,10,12,.97)');
+    g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+  } else if (d === 'amd') {
+    g.drawImage(fullCv, 0, 0, VW, VH);
+    const R = 70 + 120 * s;
+    for (let y = Math.floor(cy - R); y < cy + R; y += 2) {
+      const dy = (y - cy) / R, span = Math.sqrt(Math.max(0, 1 - dy * dy)) * R;
+      const shift = Math.sin(y * 0.085) * 9 * s * (1 - Math.abs(dy));
+      g.drawImage(fullCv, (cx - span) * SC, y * SC, span * 2 * SC, 2 * SC, cx - span + shift, y, span * 2, 2);
+    }
+    copyG.clearRect(0, 0, PW, PH); copyG.drawImage(cv, 0, 0);
+    g.save(); g.beginPath(); g.arc(cx, cy, R * 0.95, 0, TAU); g.clip(); blurDraw(g, copyCv, 2 + 6 * s); g.restore();
+    const blobs = [[0, 0, 1], [0.25, -0.15, 0.7], [-0.2, 0.18, 0.65]];
+    for (const [bx, by, bs] of blobs) {
+      const rr = R * (0.25 + 0.55 * s) * bs;
+      const gr = g.createRadialGradient(cx + bx * R * 0.4, cy + by * R * 0.4, 0, cx + bx * R * 0.4, cy + by * R * 0.4, rr);
+      gr.addColorStop(0, `rgba(38,30,26,${0.35 + 0.6 * s})`); gr.addColorStop(0.55, `rgba(45,36,30,${0.25 + 0.45 * s})`); gr.addColorStop(1, 'rgba(45,36,30,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+    }
+  } else if (d === 'dr') {
+    blurDraw(g, fullCv, 0.5 + 2.6 * s);
+    g.fillStyle = `rgba(0,0,0,${0.12 * s})`; g.fillRect(0, 0, VW, VH);
+    for (let i = 0; i < 60; i++) {
+      const x = r() * VW, y = r() * VH, rr = 6 + r() * 26, t = r() * 0.9;
+      const a = clamp((s - t) / 0.12, 0, 1); if (!a) continue;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+      gr.addColorStop(0, `rgba(${r() < 0.4 ? '60,8,6' : '18,10,8'},${0.85 * a})`); gr.addColorStop(1, 'rgba(18,10,8,0)');
+      g.fillStyle = gr; circle(g, x, y, rr);
+    }
+    g.strokeStyle = `rgba(20,14,12,${0.5 * s})`; g.lineWidth = 2; g.lineCap = 'round';
+    for (let i = 0; i < 4; i++) { g.beginPath(); let x = 150 + r() * 340, y = 100 + r() * 200; g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (r() - 0.5) * 30; y += (r() - 0.3) * 18; g.lineTo(x, y); } g.stroke(); }
+  } else if (d === 'rd') {
+    blurDraw(g, fullCv, 0.4 + 1.2 * s);
+    const c = smooth(0.12, 1, s) * 0.95;
+    if (c > 0) {
+      g.save(); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 40;
+      g.fillStyle = 'rgba(22,24,28,.93)'; g.beginPath();
+      const ex = VW * (1 - 1.25 * c), ey = VH * (1 - 1.35 * c);
+      g.moveTo(VW + 60, VH + 60); g.lineTo(ex - 60, VH + 60);
+      for (let k = 0; k <= 40; k++) { const t = k / 40; const x = lerp(ex, VW + 40, t) + Math.sin(t * 14) * 10, y = lerp(VH + 20, ey, t) + Math.sin(t * 11 + 1) * 12; const bow = Math.sin(t * Math.PI) * 90 * c; g.lineTo(x - bow, y - bow); }
+      g.lineTo(VW + 60, ey - 60); g.closePath(); g.fill(); g.restore();
+    }
+    g.strokeStyle = `rgba(255,255,240,${0.9 * Math.min(1, s * 3)})`; g.lineWidth = 2.2; g.lineCap = 'round';
+    for (let i = 0; i < 3; i++) { const x = 130 + i * 60, y = 70 + i * 30; g.beginPath(); g.arc(x, y, 22 + i * 6, 0.2, 1.5); g.stroke(); }
+    g.fillStyle = `rgba(15,12,10,${0.7 * Math.min(1, s * 2)})`;
+    for (let i = 0; i < 40; i++) { circle(g, 200 + r() * 260, 110 + r() * 180, 1 + r() * 2.5); }
+  }
+}
+
+/* =====================================================================
+   UI — segmented controls, lists, detail pages
+   ===================================================================== */
+function setSeg(el, v) {
+  const btns = $$('button', el); const i = Math.max(0, btns.findIndex(b => b.dataset.v === v));
+  el.style.setProperty('--n', btns.length); el.style.setProperty('--i', i);
+  btns.forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); });
+}
+function segInit(el, cb) { setSeg(el, $('button.on', el)?.dataset.v || $('button', el).dataset.v); $$('button', el).forEach(b => b.addEventListener('click', () => { setSeg(el, b.dataset.v); cb(b.dataset.v); })); }
+
+segInit($('#modeSeg'), v => setMode(v));
+segInit($('#tabSeg'), v => setTab(v));
+segInit($('#cutSeg'), v => setCut(v));
+
+function setTab(t) {
+  state.tab = t; setSeg($('#tabSeg'), t);
+  ['anatomy', 'conditions', 'quiz'].forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
+  if (t === 'quiz' && !quiz.active) renderQuiz();
+}
+
+function setMode(m) {
+  state.mode = m; setSeg($('#modeSeg'), m);
+  $('#modeSeg').classList.toggle('disease', m === 'disease');
+  if (m === 'disease' && !(state.sel && state.sel.type === 'disease')) openDisease(state.disease);
+  updateHUD(); refreshDiseaseDetail();
+}
+
+function renderAnatomyList(q = '') {
+  q = q.trim().toLowerCase();
+  let html = '';
+  for (const [title, keys] of GROUPS) {
+    const ks = keys.filter(k => !q || (PARTS[k].name + ' ' + PARTS[k].tag + ' ' + PARTS[k].group).toLowerCase().includes(q));
+    if (!ks.length) continue;
+    html += `<div class="group-title">${title}</div><div class="list">` + ks.map(k => `<button class="row" data-part="${k}"><span class="row-ico" style="--c:${PARTS[k].c}"></span><span class="row-text"><span class="row-title">${PARTS[k].name}</span><span class="row-sub">${esc(PARTS[k].tag)}</span></span>${ICONS.chev}</button>`).join('') + '</div>';
+  }
+  $('#anatomyList').innerHTML = html || '<div class="empty">No matching structures</div>';
+  $$('#anatomyList .row').forEach(b => b.addEventListener('click', () => openPart(b.dataset.part)));
+}
+$('#search').addEventListener('input', e => renderAnatomyList(e.target.value));
+
+function renderConditionList() {
+  const card = ([k, d]) => `<button class="card" data-d="${k}" style="--c:${d.c}"><span class="card-ico">${ICONS.d[k]}</span><span><h4>${d.name}</h4><p>${d.tag}</p><span class="tag">Affects: ${d.where}</span></span></button>`;
+  const all = Object.entries(DISEASES);
+  $('#conditionList').innerHTML = [['Eye diseases', all.filter(e => !e[1].refractive)], ['Refractive errors', all.filter(e => e[1].refractive)]]
+    .map(([t, list]) => `<div class="group-title">${t}</div>` + list.map(card).join('')).join('');
+  $$('#conditionList .card').forEach(b => b.addEventListener('click', () => openDisease(b.dataset.d)));
+}
+
+const pages = $('#pages');
+function push() { pages.classList.add('pushed'); $('#detailBody').scrollTop = 0; $('#detailHead').classList.remove('scrolled'); if (isMobile() && sheetState === 'c') setSheet('h'); }
+function pop() {
+  pages.classList.remove('pushed'); state.sel = null; hlKey = null; markActive();
+  vision = null;
+}
+$('#backBtn').addEventListener('click', pop);
+$('#detailBody').addEventListener('scroll', e => $('#detailHead').classList.toggle('scrolled', e.target.scrollTop > 60));
+
+function markActive() {
+  $$('#anatomyList .row').forEach(r => r.classList.toggle('active', state.sel?.type === 'part' && r.dataset.part === state.sel.key));
+  $$('#conditionList .card').forEach(r => r.classList.toggle('active', state.sel?.type === 'disease' && r.dataset.d === state.sel.key));
+}
+
+function factsHTML(f) { return `<div class="facts">${f.map(([v, l]) => `<div class="fact"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`; }
+
+function openPart(key, { fly = true } = {}) {
+  const P = PARTS[key]; if (!P) return;
+  state.sel = { type: 'part', key }; hlKey = key;
+  if (key === 'muscles') setLayer('muscles', true);
+  if (key === 'aqueous') setLayer('aqueous', true);
+  if (['retina', 'macula', 'disc'].includes(key)) setLayer('retina', true);
+  if (fly) { if (P.cut) setCut(P.cut); flyTo(P.view); }
+  else if (P.cut && state.cut === 'none') setCut(P.cut);
+  const rel = P.related ? DISEASES[P.related] : null;
+  $('#headTitle').textContent = P.name;
+  $('#detailBody').innerHTML = `
+    <div style="--c:${P.c}">
+      <div class="eyebrow">${P.group}</div>
+      <h2 class="d-title">${P.name}</h2>
+      <p class="lede">${P.tag}</p>
+      <div class="sec"><p>${P.about}</p></div>
+      <div class="sec">${factsHTML(P.facts)}</div>
+      <div class="sec"><h3>Function</h3><div class="box"><p>${P.fn}</p></div></div>
+      <div class="sec"><h3>Clinical relevance</h3><div class="box"><p>${P.clin}</p></div></div>
+      <div class="sec compare-row">
+        <button class="btn ghost" id="focusBtn">${ICONS.target} Focus view</button>
+      </div>
+      ${rel ? `<div class="sec"><h3>Related condition</h3><button class="card" id="relBtn" style="--c:${rel.c};margin-top:0"><span class="card-ico">${ICONS.d[P.related]}</span><span><h4>${rel.name}</h4><p>${rel.tag}</p><span class="tag">Explore in 3D →</span></span></button></div>` : ''}
+    </div>`;
+  $('#focusBtn').addEventListener('click', () => { if (P.cut) setCut(P.cut); flyTo(P.view); });
+  if (rel) $('#relBtn').addEventListener('click', () => openDisease(P.related));
+  vision = null; push(); markActive();
+}
+
+let vision = null; // { el, aff, healthy, d }
+function openDisease(key) {
+  const D = DISEASES[key]; if (!D) return;
+  state.disease = key; state.sel = { type: 'disease', key }; hlKey = null;
+  if (state.mode !== 'disease') { state.mode = 'disease'; setSeg($('#modeSeg'), 'disease'); $('#modeSeg').classList.add('disease'); }
+  if (['amd', 'dr', 'rd', 'glaucoma'].includes(key)) setLayer('retina', true);
+  setCut(D.cut); flyTo(D.view);
+  $('#headTitle').textContent = D.name;
+  const pct = Math.round(state.severity * 100);
+  $('#detailBody').innerHTML = `
+    <div style="--c:${D.c}">
+      <div class="eyebrow">Condition · ${D.where}</div>
+      <h2 class="d-title">${D.name}</h2>
+      <p class="lede">${D.tag}</p>
+      <div class="sec compare-row" id="nd">
+        <button class="btn ${state.mode === 'normal' ? '' : 'ghost'}" data-m="normal" style="${state.mode === 'normal' ? 'background:#3a3a3c' : ''}">Normal</button>
+        <button class="btn ${state.mode === 'disease' ? 'tinted' : 'ghost'}" data-m="disease">Diseased</button>
+      </div>
+      <div class="sec"><div class="box">
+        <div class="sev-head"><span class="sev-stage" id="sevStage"></span><span class="sev-val" id="sevVal"></span></div>
+        <input type="range" id="sevRange" min="0" max="100" value="${pct}" aria-label="Severity" style="--c2:${D.c}">
+        <div class="sev-ticks">${D.stages.map(s => `<span>${s}</span>`).join('')}</div>
+      </div></div>
+      ${D.refractive ? `<div class="sec"><div class="box"><div class="tog" style="padding:0"><span class="sw-dot" style="--c:${D.c}"></span><label class="name" for="corrSw"><b>Corrective lens</b><br><span style="font-size:13px;color:var(--text2)">${D.lensName} in front of the eye</span></label><span class="switch"><input type="checkbox" id="corrSw"><span></span></span></div>
+        <div class="callout">${ICONS.info}<span>${D.rayNote || 'The glowing blue lines are light rays from a distant object. A glowing dot marks where they come to focus — on the retina in a healthy eye.'}</span></div></div></div>` : ''}
+      ${D.iop ? `<div class="sec"><h3>Intraocular pressure</h3><div class="box"><div class="iop-num" id="iopNum">15<small>mmHg</small></div><div class="gauge"><div class="band" style="left:${10 / 45 * 100}%;width:${11 / 45 * 100}%"></div><div class="needle" id="iopNeedle"></div></div><div class="gauge-lbl"><span>0</span><span>Normal 10–21</span><span>45</span></div></div></div>` : ''}
+      <div class="sec"><p>${D.overview}</p></div>
+      <div class="sec"><h3>What changes in the model</h3><div class="box"><ul class="checks">${D.model.map(m => `<li><i>${ICONS.check}</i><span>${m}</span></li>`).join('')}</ul></div></div>
+      <div class="sec"><h3>How the patient sees</h3>
+        <div class="vision" id="vision"><canvas class="v-h" width="${PW}" height="${PH}"></canvas><canvas class="v-aff" width="${PW}" height="${PH}"></canvas><div class="v-line"></div><div class="v-knob">${ICONS.arrows}</div><span class="v-tag l">Healthy</span><span class="v-tag r" id="vTagR">${D.short || D.name}</span><button class="v-expand" id="vExpand" aria-label="Enlarge vision simulator" title="Enlarge">${ICONS.expand}</button></div>
+        <p class="v-cap">${D.vnote} Drag to compare, or <a href="#" id="vExpandLink">enlarge</a>.</p>
+      </div>
+      <div class="sec"><h3>Symptoms</h3><div class="chips">${D.symptoms.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
+      <div class="sec"><h3>Risk factors</h3><div class="chips">${D.risks.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
+      <div class="sec"><h3>Treatment</h3><div class="box"><p>${D.treatment}</p></div></div>
+      <div class="sec">${factsHTML(D.facts)}</div>
+      <div class="sec"><button class="btn tinted" id="partBtn">${ICONS.target} Learn about the ${PARTS[D.part].name.toLowerCase()}</button></div>
+    </div>`;
+  const range = $('#sevRange');
+  const sync = () => {
+    const v = range.value / 100; state.severity = v;
+    range.style.setProperty('--p', range.value + '%');
+    $('#sevStage').textContent = D.stages[Math.min(2, Math.floor(v * 2.999))];
+    $('#sevVal').textContent = D.dio ? fmtD(D.dio(v)) + (D.unit || '') : range.value + '%';
+    syncBig();
+    visionDirty = true; updateHUD();
+  };
+  range.addEventListener('input', () => { if (state.mode !== 'disease') setMode('disease'); sync(); });
+  sync();
+  $$('#nd .btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  state.correct = false;
+  const cs = $('#corrSw'); if (cs) cs.addEventListener('change', () => { state.correct = cs.checked; if (cs.checked && state.mode !== 'disease') setMode('disease'); visionDirty = true; updateVisionTag(); });
+  $('#partBtn').addEventListener('click', () => openPart(D.part));
+  const vEl = $('#vision');
+  vision = { el: vEl, aff: $('.v-aff', vEl), d: key };
+  $('.v-h', vEl).getContext('2d').drawImage(fullCv, 0, 0);
+  visionDirty = true;
+  attachCompare(vEl);
+  $('#vExpand').addEventListener('click', openBig);
+  $('#vExpandLink').addEventListener('click', e => { e.preventDefault(); openBig(); });
+  push(); markActive(); updateHUD();
+}
+let visionDirty = false;
+const fmtD = d => (d < 0 ? '−' : '+') + (Math.round(Math.abs(d) * 4) / 4).toFixed(2) + ' D';
+function updateVisionTag() { if (!vision) return; const D = DISEASES[vision.d], txt = D.refractive && state.correct ? 'With correction' : (D.short || D.name); $$('#vTagR, #vbTagR').forEach(t => t.textContent = txt); syncBig(); }
+function attachCompare(el) {
+  const setX = cx => { const r = el.getBoundingClientRect(); el.style.setProperty('--x', clamp((cx - r.left) / r.width * 100, 0, 100) + '%'); };
+  let dragging = false;
+  el.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; dragging = true; el.setPointerCapture(e.pointerId); setX(e.clientX); });
+  el.addEventListener('pointermove', e => { if (dragging) setX(e.clientX); });
+  el.addEventListener('pointerup', () => dragging = false);
+  el.addEventListener('pointercancel', () => dragging = false);
+  el.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const x = parseFloat(el.style.getPropertyValue('--x')) || 50; el.style.setProperty('--x', clamp(x + (e.key === 'ArrowLeft' ? -5 : 5), 0, 100) + '%'); e.preventDefault(); });
+}
+/* Enlarged vision simulator */
+const vBig = $('#visionBig'), vModal = $('#vModal');
+attachCompare(vBig);
+$('.v-h', vBig).width = $('.v-aff', vBig).width = PW; $('.v-h', vBig).height = $('.v-aff', vBig).height = PH;
+$('.v-h', vBig).getContext('2d').drawImage(fullCv, 0, 0);
+function openBig() {
+  if (!vision) return;
+  vBig.style.setProperty('--x', vision.el.style.getPropertyValue('--x') || '50%');
+  syncBig(); copyBig(); vModal.classList.add('open'); setTimeout(() => vBig.focus(), 50);
+}
+function closeBig() { if (vision && vision.el) vision.el.style.setProperty('--x', vBig.style.getPropertyValue('--x') || '50%'); vModal.classList.remove('open'); }
+function copyBig() { if (!vision) return; const g = $('.v-aff', vBig).getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PW, PH); g.drawImage(vision.aff, 0, 0); }
+function syncBig() {
+  if (!vision) return; const D = DISEASES[vision.d];
+  vModal.style.setProperty('--c', D.c);
+  $('#vbTitle').textContent = D.name; $('#vbTagR').textContent = D.refractive && state.correct ? 'With correction' : (D.short || D.name);
+  $('#vbStage').textContent = D.stages[Math.min(2, Math.floor(state.severity * 2.999))] + (D.dio ? ' · ' + fmtD(D.dio(state.severity)) + (D.unit || '') : ' · ' + Math.round(state.severity * 100) + '%');
+  const r = $('#vbRange'); r.value = Math.round(state.severity * 100); r.style.setProperty('--p', r.value + '%'); r.style.setProperty('--c2', D.c);
+  $('#vbNote').textContent = D.vnote;
+  const cb = $('#vbCorr'); cb.classList.toggle('hidden', !D.refractive); cb.classList.toggle('on', !!state.correct); cb.setAttribute('aria-pressed', !!state.correct);
+}
+$('#vbRange').addEventListener('input', e => { const r = $('#sevRange'); if (!r) return; r.value = e.target.value; r.dispatchEvent(new Event('input')); });
+$('#vbCorr').addEventListener('click', () => { const c = $('#corrSw'); if (!c) return; c.checked = !c.checked; c.dispatchEvent(new Event('change')); });
+$('#vbClose').addEventListener('click', closeBig);
+vModal.addEventListener('click', e => { if (e.target === vModal) closeBig(); });
+function refreshDiseaseDetail() {
+  const nd = $('#nd'); if (!nd || !(state.sel && state.sel.type === 'disease')) return;
+  const D = DISEASES[state.sel.key];
+  const [bn, bd] = $$('.btn', nd);
+  bn.className = 'btn ' + (state.mode === 'normal' ? '' : 'ghost'); bn.style.background = state.mode === 'normal' ? '#3a3a3c' : '';
+  bd.className = 'btn ' + (state.mode === 'disease' ? 'tinted' : 'ghost');
+  visionDirty = true;
+}
+
+/* HUD */
+function updateHUD() {
+  const hud = $('#hud');
+  if (quiz.active) {
+    hud.style.setProperty('--c', '#bf5af2');
+    hud.innerHTML = `<span class="dot"></span><span>Find the <b>${PARTS[quiz.order[quiz.q]]?.name || ''}</b></span><span class="sub">${Math.min(quiz.q + 1, quiz.order.length)}/${quiz.order.length}</span>`;
+    hud.classList.add('show'); return;
+  }
+  if (state.mode !== 'disease') { hud.classList.remove('show'); return; }
+  const D = DISEASES[state.disease];
+  hud.style.setProperty('--c', D.c);
+  const stage = D.stages[Math.min(2, Math.floor(state.severity * 2.999))];
+  hud.innerHTML = `<span class="dot"></span><span>${D.short || D.name}</span><span class="sub">${stage}${D.dio ? ' · ' + fmtD(D.dio(state.severity)) + (D.unit || '') : ''}</span>${D.iop ? `<span class="iop" id="hudIop"></span>` : ''}`;
+  hud.classList.add('show');
+}
+function updateIOP() {
+  const iop = Math.round(15 + 23 * sev.glaucoma);
+  const h = $('#hudIop'); if (h) { h.innerHTML = `IOP ${iop} mmHg`; h.classList.toggle('high', iop > 21); }
+  const n = $('#iopNum'); if (n) n.innerHTML = `${iop}<small>mmHg</small>`;
+  const nd = $('#iopNeedle'); if (nd) nd.style.left = (iop / 45 * 100) + '%';
+}
+
+/* Layers */
+function setLayer(k, on) {
+  state.layers[k] = on;
+  (layerObjs[k] || []).forEach(o => o.visible = on);
+  const cb = $(`#layer-${k}`); if (cb) cb.checked = on;
+}
+$('#layerList').innerHTML = LAYERS.map(([k, n, c]) => `<div class="tog"><span class="sw-dot" style="--c:${c}"></span><label class="name" for="layer-${k}">${n}</label><span class="switch"><input type="checkbox" id="layer-${k}"><span></span></span></div>`).join('');
+LAYERS.forEach(([k]) => { $(`#layer-${k}`).addEventListener('change', e => setLayer(k, e.target.checked)); setLayer(k, state.layers[k]); });
+const lightRange = $('#lightRange');
+const syncLight = () => { lightRange.style.setProperty('--p', lightRange.value + '%'); pupilTarget = lerp(0.34, 0.085, lightRange.value / 100); };
+lightRange.addEventListener('input', syncLight); syncLight();
+function closeLayers() { $('#layers').classList.remove('open'); $('#layersBtn').classList.remove('on'); $('#layersBtn').setAttribute('aria-expanded', 'false'); }
+$('#layersBtn').addEventListener('click', e => { e.stopPropagation(); const o = !$('#layers').classList.contains('open'); $('#layers').classList.toggle('open', o); $('#layersBtn').classList.toggle('on', o); $('#layersBtn').setAttribute('aria-expanded', o); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#layers') && !e.target.closest('#layersBtn')) closeLayers(); });
+
+/* Dock buttons */
+function setLabels(on) { state.labels = on; $('#labelsBtn').classList.toggle('on', on); $('#labelsBtn').setAttribute('aria-pressed', on); }
+function setRotate(on) { state.rotate = on; controls.autoRotate = on; $('#rotateBtn').classList.toggle('on', on); $('#rotateBtn').setAttribute('aria-pressed', on); }
+$('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
+$('#rotateBtn').addEventListener('click', () => setRotate(!state.rotate));
+$('#resetBtn').addEventListener('click', () => { setRotate(false); setCut('section'); flyTo('hero'); });
+$('#panelToggle').addEventListener('click', () => document.body.classList.toggle('panel-hidden'));
+
+/* About modal */
+const about = $('#about');
+$('#aboutBtn').addEventListener('click', () => about.classList.add('open'));
+$('#aboutClose').addEventListener('click', () => about.classList.remove('open'));
+about.addEventListener('click', e => { if (e.target === about) about.classList.remove('open'); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (vModal.classList.contains('open')) closeBig();
+  else if (about.classList.contains('open')) about.classList.remove('open');
+  else if ($('#layers').classList.contains('open')) closeLayers();
+  else if (pages.classList.contains('pushed')) pop();
+});
+
+/* Toast */
+let toastTimer;
+function toast(html, kind) {
+  const t = $('#toast'); t.innerHTML = html; t.className = 'show ' + kind;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = kind, 1500);
+}
+
+/* =====================================================================
+   Quiz
+   ===================================================================== */
+const QUIZ_POOL = ['cornea', 'iris', 'pupil', 'lens', 'ciliary', 'angle', 'sclera', 'retina', 'macula', 'disc', 'nerve', 'vitreous', 'muscles'];
+const quiz = { active: false, q: 0, score: 0, order: [], locked: false, prevLabels: true, prevMuscles: false, missed: [] };
+function renderQuiz() {
+  const el = $('#tab-quiz');
+  if (!quiz.active && !quiz.order.length) {
+    el.innerHTML = `<div class="quiz-hero"><div class="big"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="#fff"/></svg></div>
+      <h3>Structure Spotter</h3><p>We'll name a structure — you tap it on the 3D model. Labels are hidden; rotate and zoom as much as you like.</p>
+      <button class="btn" id="qStart">Start 8-question quiz</button></div>
+      <p class="intro-note" style="text-align:center">Great for warm-ups, self-study, and checking understanding after a lesson.</p>`;
+    $('#qStart').addEventListener('click', startQuiz); return;
+  }
+  if (quiz.active) {
+    const k = quiz.order[quiz.q];
+    el.innerHTML = `<div class="q-count">Question ${quiz.q + 1} of ${quiz.order.length} · Score ${quiz.score}</div>
+      <div class="progress"><i style="width:${quiz.q / quiz.order.length * 100}%"></i></div>
+      <div class="q-prompt">Find the <em>${PARTS[k].name}</em></div>
+      <div class="q-sub">${PARTS[k].tag}. Tap it on the model.</div>
+      <div class="q-actions"><button class="btn ghost" id="qHint">${ICONS.target} Hint</button><button class="btn ghost" id="qSkip">Skip</button></div>
+      <div class="q-actions" style="margin-top:8px"><button class="btn ghost" id="qEnd" style="color:#ff6961">End quiz</button></div>`;
+    $('#qHint').addEventListener('click', () => { flash.key = k; flash.color.set('#bf5af2'); flash.until = performance.now() + 1600; if (PARTS[k].cut) setCut(PARTS[k].cut); flyTo(PARTS[k].view); });
+    $('#qSkip').addEventListener('click', () => { quiz.missed.push(k); nextQ(); });
+    $('#qEnd').addEventListener('click', () => endQuiz(true));
+    return;
+  }
+  const pct = quiz.score / quiz.order.length, C = 2 * Math.PI * 52;
+  const msg = pct === 1 ? 'Perfect score!' : pct >= 0.75 ? 'Excellent work' : pct >= 0.5 ? 'Good effort' : 'Keep exploring';
+  el.innerHTML = `<div class="quiz-hero"><div class="score-ring"><svg width="120" height="120"><circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,.1)" stroke-width="10" fill="none"/><circle cx="60" cy="60" r="52" stroke="url(#qg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/><defs><linearGradient id="qg"><stop offset="0" stop-color="#5e5ce6"/><stop offset="1" stop-color="#bf5af2"/></linearGradient></defs></svg><b>${quiz.score}/${quiz.order.length}</b></div>
+    <h3>${msg}</h3><p>${quiz.missed.length ? 'Review: ' + [...new Set(quiz.missed)].map(k => `<a href="#" data-p="${k}" style="color:#9d8cff">${PARTS[k].name}</a>`).join(', ') : 'You identified every structure.'}</p>
+    <button class="btn" id="qAgain">Try again</button></div>`;
+  $('#qAgain').addEventListener('click', startQuiz);
+  $$('#tab-quiz a[data-p]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openPart(a.dataset.p); }));
+}
+function startQuiz() {
+  const pool = [...QUIZ_POOL]; for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  Object.assign(quiz, { active: true, q: 0, score: 0, order: pool.slice(0, 8), locked: false, missed: [], prevMuscles: state.layers.muscles });
+  if (pages.classList.contains('pushed')) pop();
+  if (state.mode === 'disease') setMode('normal');
+  setLayer('muscles', true); setLayer('retina', true); setLayer('sclera', true);
+  setCut('section'); flyTo('hero');
+  if (isMobile()) setSheet('c');
+  renderQuiz(); updateHUD();
+}
+function quizAnswer(k) {
+  if (quiz.locked) return;
+  const target = quiz.order[quiz.q];
+  quiz.locked = true;
+  if (k === target) { quiz.score++; toast(`${ICONS.check} Correct — ${PARTS[k].name}`, 'ok'); flash.key = k; flash.color.set('#30d158'); }
+  else { quiz.missed.push(target); toast(`That's the ${PARTS[k].name}`, 'bad'); flash.key = target; flash.color.set('#ff9f0a'); }
+  flash.until = performance.now() + 1100;
+  setTimeout(nextQ, 1150);
+}
+function nextQ() { quiz.locked = false; quiz.q++; if (quiz.q >= quiz.order.length) endQuiz(); else { renderQuiz(); updateHUD(); } }
+function endQuiz(aborted) {
+  quiz.active = false; setLayer('muscles', quiz.prevMuscles);
+  if (aborted) quiz.order = [];
+  renderQuiz(); updateHUD();
+  if (isMobile()) setSheet('h');
+}
+
+/* =====================================================================
+   Mobile bottom sheet
+   ===================================================================== */
+let sheetState = 'h';
+const SNAP = { c: () => 118, h: () => Math.round(innerHeight * 0.44), f: () => Math.round(innerHeight * 0.86) };
+function setSheet(s, anim = true) {
+  sheetState = s;
+  if (!isMobile()) { sheetPx = 0; return; }
+  sheetPx = SNAP[s]();
+  document.documentElement.style.setProperty('--sheet', sheetPx + 'px');
+}
+{
+  const gb = $('#grabber'), panel = $('#panel');
+  let drag = null;
+  gb.addEventListener('pointerdown', e => { if (!isMobile()) return; drag = { y: e.clientY, h: sheetPx, t: performance.now(), moved: false }; gb.setPointerCapture(e.pointerId); panel.classList.add('dragging'); });
+  gb.addEventListener('pointermove', e => {
+    if (!drag) return; const dy = drag.y - e.clientY; if (Math.abs(dy) > 4) drag.moved = true;
+    sheetPx = clamp(drag.h + dy, 90, innerHeight * 0.92); document.documentElement.style.setProperty('--sheet', sheetPx + 'px');
+  });
+  const end = e => {
+    if (!drag) return; panel.classList.remove('dragging');
+    if (!drag.moved) { setSheet(sheetState === 'f' ? 'h' : sheetState === 'h' ? 'f' : 'h'); drag = null; return; }
+    const v = (drag.y - e.clientY) / Math.max(1, performance.now() - drag.t);
+    let best = 'h', bd = 1e9; for (const k of ['c', 'h', 'f']) { const d = Math.abs(SNAP[k]() - sheetPx - v * 180); if (d < bd) { bd = d; best = k; } }
+    setSheet(best); drag = null;
+  };
+  gb.addEventListener('pointerup', end); gb.addEventListener('pointercancel', end);
+}
+
+/* =====================================================================
+   Main loop
+   ===================================================================== */
+const clock = new THREE.Clock();
+let introRunning = true, frame = 0;
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05), time = clock.elapsedTime;
+  frame++;
+
+  // camera flight
+  if (fly.active) {
+    fly.t += dt / fly.dur; const e = easeIO(Math.min(1, fly.t));
+    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e);
+    if (fly.t >= 1) fly.active = false;
+  }
+  controls.update();
+
+  // cutaway animation
+  const [tx, tz] = CUTS[state.cut];
+  const kc = 1 - Math.exp(-dt * 5);
+  clipCur.x += (tx - clipCur.x) * kc; clipCur.z += (tz - clipCur.z) * kc;
+  planeX.constant = clipCur.x; planeZ.constant = clipCur.z;
+
+  // disease severities
+  const kd = 1 - Math.exp(-dt * 3.2);
+  for (const d in sev) {
+    const tgt = state.mode === 'disease' && state.disease === d ? state.severity : 0;
+    sev[d] += (tgt - sev[d]) * kd; if (Math.abs(tgt - sev[d]) < 0.0015) sev[d] = tgt;
+  }
+  updateDiseaseVisuals();
+  updateIOP();
+
+  // pupil (light reflex)
+  if (Math.abs(pupilTarget - pupilR) > 0.0008) { pupilR += (pupilTarget - pupilR) * (1 - Math.exp(-dt * 4)); rebuildIris(); }
+
+  if (state.layers.aqueous) updateAqueous(dt, time);
+  updateOptics();
+  updateHighlight(time);
+
+  // layout offset & fov
+  const L = layoutTarget(), kl = 1 - Math.exp(-dt * 7);
+  layout.ox += (L.ox - layout.ox) * kl; layout.oy += (L.oy - layout.oy) * kl; layout.fov += (L.fov - layout.fov) * kl;
+  const W = innerWidth, H = innerHeight;
+  camera.fov = layout.fov; camera.aspect = W / H;
+  camera.setViewOffset(W, H, -layout.ox, layout.oy, W, H);
+  camera.updateProjectionMatrix();
+
+  if (frame % 2 === 0) processHover();
+  updateLabels();
+
+  if (vision && visionDirty) {
+    visionDirty = false;
+    renderVision(vision.aff, vision.d, DISEASES[vision.d].refractive && state.correct ? 0 : state.severity);
+    if (vModal.classList.contains('open')) copyBig();
+  }
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+/* =====================================================================
+   Boot
+   ===================================================================== */
+renderAnatomyList();
+renderConditionList();
+renderQuiz();
+resize();
+if (isMobile()) setSheet('h');
+updateHUD();
+requestAnimationFrame(tick);
+window.__eyeReady = true;
+setTimeout(() => {
+  $('#loader').classList.add('done');
+  flyTo('hero', 2.0);
+  setTimeout(() => { setCut('section'); introRunning = false; }, 1500);
+}, 250);
+</script>
+</body>
+</html>

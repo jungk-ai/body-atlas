@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Ear Atlas — Interactive 3D Ear Anatomy</title>
+<style>
+/* Atlas kit — shared design system (Apple-style glass UI) */
+:root{
+  --text:#f5f5f7; --text2:rgba(235,235,245,.66); --text3:rgba(235,235,245,.38);
+  --glass:rgba(30,30,34,.58); --stroke:rgba(255,255,255,.10);
+  --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.18);
+  --accent:#0a84ff; --red:#ff453a; --orange:#ff9f0a; --green:#30d158; --yellow:#ffd60a; --purple:#bf5af2;
+  --ease:cubic-bezier(.32,.72,0,1);
+  --panel-w:360px; --sheet:46vh;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Inter,"Segoe UI",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--text);overflow:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#stage{position:fixed;inset:0;background:radial-gradient(110% 85% at 60% 42%,#1e2533 0%,#0c0f15 52%,#000 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);border:1px solid var(--stroke);box-shadow:0 12px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+
+/* ---------- header ---------- */
+#top{position:fixed;top:16px;left:16px;right:16px;height:52px;display:flex;align-items:center;gap:12px;z-index:20;pointer-events:none}
+#top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;height:52px;padding:0 10px 0 8px;border-radius:18px;width:var(--panel-w)}
+.brand-mark{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#3a8dff,#0a52d6);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(10,132,255,.35);flex:none}
+.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}
+.brand-text b{font-size:16px;letter-spacing:-.01em}
+.brand-text small{font-size:12px;color:var(--text2)}
+.icon-btn{width:36px;height:36px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--text2);transition:background .2s,color .2s,transform .15s;flex:none}
+.icon-btn:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.icon-btn:active{transform:scale(.9)}
+.top-center{flex:1;display:flex;justify-content:center}
+.mode-wrap{padding:4px;border-radius:14px}
+#aboutBtn{width:44px;height:44px;border-radius:50%}
+
+/* ---------- segmented ---------- */
+.seg{position:relative;display:grid;grid-template-columns:repeat(var(--n,2),1fr);background:var(--fill2);border-radius:10px;padding:2px;--i:0;user-select:none}
+.seg-thumb{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n,2));border-radius:8px;background:rgba(99,99,102,.85);box-shadow:0 3px 8px rgba(0,0,0,.25),0 0 0 .5px rgba(255,255,255,.08);transform:translateX(calc(var(--i)*100%));transition:transform .42s var(--ease),background .3s}
+.seg button{position:relative;z-index:1;border:0;background:none;padding:7px 14px;font-size:13px;font-weight:600;letter-spacing:-.005em;color:var(--text2);cursor:pointer;white-space:nowrap;transition:color .25s;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button.on{color:var(--text)}
+#modeSeg{min-width:236px}
+#modeSeg.disease .seg-thumb{background:linear-gradient(180deg,#ff5a4e,#e0352b)}
+#modeSeg button{padding:8px 18px;font-size:14px}
+
+/* ---------- panel ---------- */
+#panel{position:fixed;left:16px;top:80px;bottom:16px;width:var(--panel-w);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;z-index:10;transition:transform .55s var(--ease),opacity .4s}
+body.panel-hidden #panel{transform:translateX(calc(-100% - 24px));opacity:0;pointer-events:none}
+.grabber{display:none;justify-content:center;align-items:center;height:26px;flex:none;cursor:grab;touch-action:none}
+.grabber span{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.28)}
+.pages{position:relative;flex:1;min-height:0;overflow:hidden}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;transition:transform .5s var(--ease),opacity .35s}
+.page.detail{transform:translateX(104%)}
+.pages.pushed .root{transform:translateX(-30%);opacity:0;pointer-events:none}
+.pages.pushed .detail{transform:none}
+.page-head{flex:none;padding:14px 14px 8px}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px 14px 28px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.hidden{display:none!important}
+.search{position:relative;margin:10px 0 2px}
+.search input{width:100%;height:36px;border-radius:10px;border:0;background:var(--fill2);color:var(--text);padding:0 12px 0 34px;font:inherit;font-size:15px;outline:none}
+.search input::placeholder{color:var(--text3)}
+.search svg{position:absolute;left:10px;top:9px;color:var(--text3)}
+.group-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:20px 8px 8px}
+.list{background:rgba(255,255,255,.045);border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.04)}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer;position:relative;transition:background .2s}
+.row+.row::before{content:"";position:absolute;top:0;left:50px;right:0;height:1px;background:rgba(255,255,255,.07)}
+.row:hover{background:rgba(255,255,255,.05)}
+.row.active{background:rgba(10,132,255,.20)}
+.row-ico{width:28px;height:28px;border-radius:8px;flex:none;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),transparent 55%),var(--c);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}
+.row-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-title{font-size:15px;font-weight:500;letter-spacing:-.01em}
+.row-sub{font-size:12.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{color:var(--text3);flex:none}
+.empty{color:var(--text3);text-align:center;padding:30px 0;font-size:14px}
+
+.card{display:flex;gap:14px;align-items:flex-start;width:100%;text-align:left;border:1px solid rgba(255,255,255,.06);padding:16px;border-radius:18px;cursor:pointer;margin-top:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,transparent),rgba(255,255,255,.035) 70%);transition:transform .2s var(--ease),border-color .2s}
+.card:hover{border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+.card:active{transform:scale(.98)}
+.card.active{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset}
+.card-ico{width:46px;height:46px;border-radius:14px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 30%,rgba(0,0,0,.3));color:var(--c)}
+.card h4{margin:0 0 3px;font-size:16px;letter-spacing:-.01em}
+.card p{margin:0;font-size:13px;color:var(--text2);line-height:1.35}
+.card .tag{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);padding:3px 8px;border-radius:999px}
+.intro-note{font-size:13px;color:var(--text2);line-height:1.45;margin:14px 4px 4px}
+
+/* ---------- detail ---------- */
+.detail-head{display:flex;align-items:center;gap:6px;padding:12px 10px 4px}
+.back{display:flex;align-items:center;gap:2px;border:0;background:none;color:var(--accent);font-size:16px;cursor:pointer;padding:6px 8px;border-radius:10px}
+.back:hover{background:rgba(10,132,255,.1)}
+.head-title{flex:1;text-align:center;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;margin-right:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-head.scrolled .head-title{opacity:1}
+.eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--c,var(--accent));margin:6px 2px 4px}
+.d-title{font-size:30px;font-weight:700;letter-spacing:-.025em;margin:0 2px;line-height:1.1}
+.lede{font-size:16px;color:var(--text2);margin:8px 2px 0;line-height:1.4}
+.sec{margin-top:22px}
+.sec h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:0 4px 8px}
+.sec p{font-size:15px;line-height:1.5;margin:0 4px;color:rgba(245,245,247,.9)}
+.box{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.05);border-radius:16px;padding:14px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.05);border-radius:14px;padding:11px 12px}
+.fact b{display:block;font-size:15px;letter-spacing:-.01em;line-height:1.25}
+.fact span{display:block;font-size:11.5px;color:var(--text3);margin-top:3px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06)}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.4;padding:7px 2px}
+.checks li i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 25%,transparent);color:var(--c);margin-top:1px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:14px;padding:13px 16px;font-size:15px;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;transition:transform .15s,filter .2s}
+.btn:hover{filter:brightness(1.1)}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:rgba(255,255,255,.08);color:var(--text)}
+.btn.tinted{background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
+.sev-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 2px}
+.sev-stage{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.sev-val{font-size:13px;color:var(--text3);font-variant-numeric:tabular-nums}
+.sev-ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin:0 2px;font-weight:500}
+.compare-row{display:flex;gap:8px;margin-top:12px}
+.compare-row .btn{padding:10px}
+.callout{display:flex;gap:10px;font-size:13px;line-height:1.4;color:var(--text2);margin-top:10px}
+.callout svg{flex:none;color:var(--c);margin-top:1px}
+
+/* quiz */
+.quiz-hero{text-align:center;padding:26px 10px 8px}
+.quiz-hero .big{width:72px;height:72px;border-radius:22px;margin:0 auto 14px;display:grid;place-items:center;background:linear-gradient(145deg,#5e5ce6,#bf5af2);box-shadow:0 10px 30px rgba(94,92,230,.4)}
+.quiz-hero h3{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}
+.quiz-hero p{color:var(--text2);font-size:14.5px;line-height:1.45;margin:0 0 18px}
+.progress{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 4px 16px}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5e5ce6,#bf5af2);border-radius:3px;transition:width .5s var(--ease)}
+.q-count{font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin:12px 4px 0}
+.q-prompt{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:4px 4px 4px;line-height:1.15}
+.q-prompt em{font-style:normal;background:linear-gradient(90deg,#8e8cff,#da8fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.q-sub{font-size:14px;color:var(--text2);margin:4px 4px 18px}
+.q-actions{display:flex;gap:8px}
+.score-ring{width:120px;height:120px;margin:10px auto 14px;position:relative}
+.score-ring svg{transform:rotate(-90deg)}
+.score-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;letter-spacing:-.02em}
+
+/* ---------- dock ---------- */
+#dock{position:fixed;bottom:20px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;border-radius:999px;z-index:12;transition:left .55s var(--ease),bottom .45s var(--ease)}
+body.panel-hidden #dock,body.panel-hidden #hud,body.panel-hidden #toast,body.panel-hidden #layers{left:50%}
+.dock-btn{height:40px;min-width:40px;padding:0 10px;border-radius:999px;border:0;background:transparent;color:var(--text);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;transition:background .2s,transform .15s,color .2s}
+.dock-btn:hover{background:rgba(255,255,255,.08)}
+.dock-btn.on{background:rgba(255,255,255,.17)}
+.dock-btn:active{transform:scale(.92)}
+.dock-sep{width:1px;height:24px;background:rgba(255,255,255,.12);margin:0 3px}
+#cutSeg{background:rgba(118,118,128,.16);border-radius:999px}
+#cutSeg .seg-thumb{border-radius:999px}
+#cutSeg button{padding:8px 12px;font-size:13px}
+
+/* layers popover */
+#layers{position:fixed;bottom:80px;left:calc(50% + (var(--panel-w) + 16px)/2);width:300px;border-radius:22px;padding:8px 6px;z-index:13;transform:translateX(-50%) translateY(10px) scale(.96);opacity:0;pointer-events:none;transition:transform .35s var(--ease),opacity .25s,left .55s var(--ease),bottom .45s var(--ease);transform-origin:50% 100%}
+#layers.open{opacity:1;transform:translateX(-50%);pointer-events:auto}
+#layers h4{margin:8px 12px 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3)}
+.tog{display:flex;align-items:center;gap:10px;padding:7px 12px;font-size:15px}
+.tog .sw-dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.tog label.name{flex:1}
+.switch{position:relative;width:46px;height:28px;flex:none}
+.switch input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;border-radius:28px;background:rgba(120,120,128,.36);transition:background .25s}
+.switch span::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.25);transition:transform .32s var(--ease)}
+.switch input:checked+span{background:var(--green)}
+.switch input:checked+span::after{transform:translateX(18px)}
+.light-row{display:flex;align-items:center;gap:10px;padding:4px 12px 10px;color:var(--text2)}
+
+/* range */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0;cursor:pointer;--p:50%;--c2:var(--accent)}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:linear-gradient(90deg,var(--c2) var(--p),rgba(255,255,255,.16) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10.5px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08);transition:transform .15s}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.1)}
+input[type=range]::-moz-range-track{height:5px;border-radius:5px;background:rgba(255,255,255,.16)}
+input[type=range]::-moz-range-progress{height:5px;border-radius:5px;background:var(--c2)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+
+/* HUD / toast / tooltip / labels */
+#hud{position:fixed;top:84px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%) translateY(-8px);opacity:0;pointer-events:none;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 12px;border-radius:999px;font-size:13.5px;font-weight:600;z-index:11;transition:opacity .3s,transform .4s var(--ease),left .55s var(--ease);white-space:nowrap;max-width:calc(100vw - 32px)}
+#hud.show{opacity:1;transform:translateX(-50%)}
+#hud .dot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);flex:none}
+#hud .sub{color:var(--text2);font-weight:500}
+#hud .iop{display:flex;align-items:center;gap:6px;padding-left:10px;border-left:1px solid rgba(255,255,255,.15);font-variant-numeric:tabular-nums}
+#hud .iop.high{color:#ff6961}
+#toast{position:fixed;top:136px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%) translateY(-10px) scale(.95);opacity:0;padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:30;pointer-events:none;transition:opacity .25s,transform .4s var(--ease),left .55s var(--ease);display:flex;gap:8px;align-items:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.ok{background:rgba(48,209,88,.92);color:#04230d}
+#toast.bad{background:rgba(255,159,10,.94);color:#2b1a00}
+#tip{position:fixed;left:0;top:0;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:600;pointer-events:none;opacity:0;z-index:15;transition:opacity .15s;white-space:nowrap}
+#tip.show{opacity:1}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;display:flex;align-items:center;pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .35s;will-change:transform}
+.lbl.vis{opacity:1}
+.lbl.off{pointer-events:none}
+.lbl i{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18),0 1px 4px rgba(0,0,0,.6);flex:none}
+.lbl b{width:16px;height:1px;background:rgba(255,255,255,.55);margin-top:-4.5px}
+.lbl span{margin-top:-4.5px;font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;background:rgba(24,24,28,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);white-space:nowrap;transform:translateY(-50%);transition:background .2s}
+.lbl span{transform:none;line-height:1.2}
+.lbl:hover span{background:rgba(60,60,67,.8)}
+.lbl.left{flex-direction:row-reverse}
+.lbl.left i{margin:-4.5px -4.5px 0 0}
+.lbl.sel i{background:var(--accent);box-shadow:0 0 0 4px rgba(10,132,255,.35)}
+.lbl.sel span{background:var(--accent);border-color:transparent}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .3s}
+.modal.open{opacity:1;pointer-events:auto}
+.modal-card{width:min(520px,100%);max-height:calc(100% - 20px);overflow:auto;border-radius:26px;padding:26px 24px 20px;transform:translateY(16px) scale(.97);transition:transform .45s var(--ease);background:rgba(36,36,40,.86)}
+.modal.open .modal-card{transform:none}
+.modal-card h2{margin:0 0 6px;font-size:24px;letter-spacing:-.02em}
+.modal-card p{color:var(--text2);line-height:1.5;font-size:15px;margin:0 0 14px}
+.howto{display:grid;gap:10px;margin:16px 0}
+.howto div{display:flex;gap:12px;align-items:center;font-size:14.5px}
+.howto i{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;flex:none;font-style:normal}
+.disclaimer{font-size:12.5px!important;color:var(--text3)!important;border-top:1px solid rgba(255,255,255,.08);padding-top:12px;margin-top:6px!important}
+
+/* loader */
+#loader{position:fixed;inset:0;z-index:50;background:#000;display:grid;place-items:center;transition:opacity .8s,visibility .8s}
+#loader.done{opacity:0;visibility:hidden}
+.ld{text-align:center}
+.ld-mark{width:76px;height:76px;border-radius:24px;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(145deg,#3a8dff,#0a52d6);box-shadow:0 14px 40px rgba(10,132,255,.4);animation:breathe 2s ease-in-out infinite}
+.ld h1{font-size:22px;margin:0;letter-spacing:-.02em}
+.ld p{color:var(--text3);font-size:13px;margin:6px 0 18px}
+.ld-bar{width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);margin:0 auto;overflow:hidden}
+.ld-bar i{display:block;height:100%;width:40%;border-radius:2px;background:#fff;animation:slide 1.2s var(--ease) infinite}
+@keyframes breathe{50%{transform:scale(1.06)}}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){:root{--panel-w:320px}}
+@media (max-width:760px){
+  #top{top:max(10px,env(safe-area-inset-top));left:10px;right:10px;height:46px;gap:8px}
+  .brand{width:auto;height:46px;padding:0 10px 0 6px;border-radius:16px}
+  .brand-mark{width:32px;height:32px;border-radius:10px}
+  .brand-text small,#panelToggle{display:none}
+  .brand-text b{font-size:15px}
+  .top-center{justify-content:flex-end}
+  #modeSeg{min-width:0}
+  #modeSeg button{padding:7px 11px;font-size:13px}
+  #aboutBtn{width:40px;height:40px}
+  #panel{left:0;right:0;bottom:0;top:auto;width:auto;height:var(--sheet);border-radius:24px 24px 0 0;border-bottom:0;transition:height .45s var(--ease)}
+  #panel.dragging{transition:none}
+  .grabber{display:flex}
+  .page-head{padding-top:2px}
+  #dock{left:50%!important;bottom:calc(var(--sheet) + 10px);padding:5px}
+  #panel.dragging~#dock{transition:none}
+  .dock-btn .t{display:none}
+  #cutSeg button{padding:7px 10px}
+  #layers{left:50%!important;bottom:calc(var(--sheet) + 66px);width:min(300px,calc(100vw - 24px))}
+  #hud{top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:50%!important;font-size:12.5px}
+  #toast{top:calc(max(10px,env(safe-area-inset-top)) + 100px);left:50%!important}
+  .d-title{font-size:26px}
+  .lbl span{font-size:11px;padding:3px 7px}
+}
+@media (max-width:380px){ #cutSeg .t2{display:none} }
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
+/* media widgets: charts, play button, legends */
+/* audiogram & listening */
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--text2);margin:10px 4px 0}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--lc)}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--lc) 0 4px,transparent 4px 7px)}
+.listen{display:flex;align-items:center;gap:12px}
+.play{width:52px;height:52px;border-radius:50%;border:0;flex:none;display:grid;place-items:center;cursor:pointer;color:#fff;background:var(--c);box-shadow:0 6px 20px color-mix(in srgb,var(--c) 45%,transparent);transition:transform .15s,filter .2s}
+.play:hover{filter:brightness(1.08)}
+.play:active{transform:scale(.92)}
+.play svg{display:block}
+.listen .seg{flex:1}
+.listen .seg button{padding:9px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lisSeg.dis .seg-thumb{background:color-mix(in srgb,var(--c) 55%,#3a3a3c)}
+.pitch-val{font-size:13px;font-weight:600;color:var(--text);min-width:54px;text-align:right;font-variant-numeric:tabular-nums}
+#hud .iop.warn{color:#ffd60a}
+.chart{display:block;width:100%;height:auto;border-radius:12px;background:#0d0f13;border:1px solid rgba(255,255,255,.06)}
+.pta{display:flex;align-items:baseline;justify-content:space-between;margin:0 4px 10px}
+.pta b{font-size:30px;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.pta b small{font-size:13px;color:var(--text2);font-weight:500;margin-left:4px;letter-spacing:0}
+.pta span{font-size:13px;font-weight:700;color:var(--c);text-align:right}
+.audiogram{display:block;width:100%;height:auto;border-radius:12px;background:#0d0f13;border:1px solid rgba(255,255,255,.06)}
+.mix{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.mix div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.04);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:1px;transition:opacity .3s}
+.mix b{font-size:13px;display:flex;justify-content:space-between;gap:6px}
+.mix span{color:var(--text3);font-size:11px}
+.mix em{font-style:normal;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;align-self:flex-start;background:rgba(48,209,88,.18);color:#5be07c}
+.mix em.faint{background:rgba(255,214,10,.16);color:#ffd60a}
+.mix em.lost{background:rgba(255,69,58,.16);color:#ff6961}
+
+/* ---- organ styles ---- */
+/* Ear-specific styles (shared widgets live in kit/base.css) */
+
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-label="Interactive 3D model of the human ear" tabindex="0"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+</div>
+<div id="tip" class="glass"></div>
+
+<header id="top">
+  <div class="brand glass">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5a6 6 0 0 1 12 0c0 3.2-2.6 4.3-3.6 6-1.1 1.9-.9 4.6-3.6 5.4a3.6 3.6 0 0 1-4.2-2.4"/><path d="M10 9.8a2.6 2.6 0 0 1 5.2 0c0 1.6-1.6 2-1.9 3.3"/></svg>
+    </div>
+    <div class="brand-text"><b>Ear Atlas</b><small>Interactive 3D Anatomy</small></div>
+    <button class="icon-btn" id="panelToggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></svg>
+    </button>
+  </div>
+  <div class="top-center">
+    <div class="mode-wrap glass">
+      <div class="seg" id="modeSeg" role="tablist" aria-label="Organ state">
+        <div class="seg-thumb"></div>
+        <button data-v="normal" class="on" role="tab">Normal</button>
+        <button data-v="disease" role="tab">Diseased</button>
+      </div>
+    </div>
+  </div>
+  <button class="icon-btn glass" id="aboutBtn" aria-label="About and help" title="About & help">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<div id="hud" class="glass" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<aside id="panel" class="glass" aria-label="Explorer">
+  <div class="grabber" id="grabber" aria-label="Resize panel"><span></span></div>
+  <div class="pages" id="pages">
+    <section class="page root">
+      <div class="page-head">
+        <div class="seg" id="tabSeg" role="tablist" aria-label="Sections">
+          <div class="seg-thumb"></div>
+          <button data-v="anatomy" class="on">Anatomy</button>
+          <button data-v="conditions">Conditions</button>
+          <button data-v="quiz">Quiz</button>
+        </div>
+      </div>
+      <div class="scroll" id="tab-anatomy">
+        <div class="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Search structures" autocomplete="off" aria-label="Search structures">
+        </div>
+        <div id="anatomyList"></div>
+      </div>
+      <div class="scroll hidden" id="tab-conditions">
+        <p class="intro-note">Select a condition to see how it changes the ear — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare.</p>
+        <div id="conditionList"></div>
+      </div>
+      <div class="scroll hidden" id="tab-quiz"></div>
+    </section>
+    <section class="page detail" aria-live="polite">
+      <div class="page-head detail-head" id="detailHead">
+        <button class="back" id="backBtn"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Back</button>
+        <span class="head-title" id="headTitle"></span>
+      </div>
+      <div class="scroll" id="detailBody"></div>
+    </section>
+  </div>
+</aside>
+
+<nav id="dock" class="glass" aria-label="View controls">
+  <div class="seg" id="cutSeg" aria-label="Cutaway">
+    <div class="seg-thumb"></div>
+    <button data-v="none" title="Whole ear"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="4"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="section" title="Cross-section"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3.5 12V9a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4v3Z" fill="currentColor" fill-opacity=".25"/><rect x="3.5" y="5" width="17" height="14" rx="4"/><path d="M2 12h20" stroke-dasharray="2 2"/></svg><span class="t t2">Section</span></button>
+    <button data-v="inner" title="Inner ear only"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 12a1.5 1.5 0 1 1 1.5 1.5A3 3 0 1 1 15 9a4.5 4.5 0 1 1-6 6A6 6 0 1 1 18 7"/></svg><span class="t t2">Inner ear</span></button>
+  </div>
+  <div class="dock-sep"></div>
+  <button class="dock-btn on" id="labelsBtn" title="Labels" aria-pressed="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 12.6V4.5A1.5 1.5 0 0 1 4.5 3h8.1a1.5 1.5 0 0 1 1 .44l7 7a1.5 1.5 0 0 1 0 2.12l-8.1 8.1a1.5 1.5 0 0 1-2.12 0l-7-7A1.5 1.5 0 0 1 3 12.6Z"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></svg><span class="t">Labels</span></button>
+  <button class="dock-btn" id="rotateBtn" title="Auto-rotate" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+  <button class="dock-btn" id="layersBtn" title="Layers" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5" opacity=".6"/></svg></button>
+  <button class="dock-btn" id="resetBtn" title="Reset view"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8.5 8.5 0 1 1-.5 5"/><path d="M4 4v5h5"/></svg></button>
+</nav>
+
+<div id="layers" class="glass" role="dialog" aria-label="Layers">
+  <h4>Layers</h4>
+  <div id="layerList"></div>
+  <h4>Sound pitch · Cochlea</h4>
+  <div class="light-row">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/></svg>
+    <input type="range" id="pitchRange" min="0" max="100" value="50" aria-label="Sound pitch">
+    <span class="pitch-val" id="pitchVal">1 kHz</span>
+  </div>
+</div>
+
+<div class="modal" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <div class="modal-card glass">
+    <h2 id="aboutTitle">Ear Atlas</h2>
+    <p>An interactive 3D model of the human ear for educators, medical students, clinical trainers and curious learners. Follow sound from the outer ear to the brain, compare healthy and diseased ears, and hear how conditions change what a patient hears.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span>Use <b>Section</b> and <b>Inner ear</b> to look inside</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>🎧</i><span>Read the <b>audiogram</b> and press play to <b>listen</b> — headphones help</span></div>
+      <div><i>〰️</i><span>Open <b>Layers</b> and slide <b>Sound pitch</b> to move the wave along the cochlea</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Anatomy is simplified and the middle and inner ear are enlarged for clarity. Hearing simulations are approximations; keep the volume comfortable.</p>
+    <button class="btn" id="aboutClose">Get started</button>
+  </div>
+</div>
+
+<div id="loader"><div class="ld">
+  <div class="ld-mark"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5a6 6 0 0 1 12 0c0 3.2-2.6 4.3-3.6 6-1.1 1.9-.9 4.6-3.6 5.4a3.6 3.6 0 0 1-4.2-2.4"/><path d="M10 9.8a2.6 2.6 0 0 1 5.2 0c0 1.6-1.6 2-1.9 3.3"/></svg></div>
+  <h1>Ear Atlas</h1><p id="ldMsg">Preparing the 3D model…</p><div class="ld-bar"><i></i></div>
+</div></div>
+
+<script>
+// Fallback if the 3D engine cannot load (offline, blocked CDN, very old browser)
+setTimeout(function(){ if(!window.__atlasReady){ var m=document.getElementById('ldMsg'); if(m) m.innerHTML='Still loading… If this persists, check your internet connection<br>or open this page in an up-to-date browser.'; } }, 9000);
+</script>
+
+<script type="module">
+/* ===================== Atlas kit · core ===================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------------------------------------------------------------------
+   Helpers
+   --------------------------------------------------------------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const isMobile = () => matchMedia('(max-width: 760px)').matches;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* Shared UI icons. Organs add their condition icons to ICONS.d */
+const ICONS = {
+  chev: '<svg class="chev" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 6 6-6 6"/></svg>',
+  check: '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 6.5 2.5 2.5L10 3"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>',
+  target: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>',
+  play: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>',
+  pause: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
+  d: {},
+};
+
+/* ---------------------------------------------------------------------
+   Renderer, scene, camera, lights
+   --------------------------------------------------------------------- */
+const canvas = $('#gl');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+} catch (e) {
+  $('#ldMsg').textContent = 'Sorry — 3D graphics (WebGL) are not available on this device or browser.';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile() ? 1.75 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.localClippingEnabled = true;
+renderer.setClearColor(0x000000, 0);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
+camera.position.set(7.5, 3.2, 12);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.rotateSpeed = 0.85;
+controls.zoomSpeed = 0.9;
+controls.minDistance = 0.9;
+controls.maxDistance = 14;
+controls.autoRotateSpeed = 0.7;
+
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x1a120c, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.1); key.position.set(3, 4, 5); scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fb4ff, 1.3); rim.position.set(-4, 2.5, -3.5); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffe2c8, 0.65); fill.position.set(-3, -2, 4); scene.add(fill);
+const under = new THREE.DirectionalLight(0xffffff, 0.35); under.position.set(2, -4, -1); scene.add(under);
+
+/* ---------------------------------------------------------------------
+   Cutaways: three world-space clip planes. Each keeps the side where
+   coordinate <= constant. Organs define CUTS = { name: { x, y, z } }
+   (omitted axes stay at 3 = no cut) and pick a clip set per material.
+   --------------------------------------------------------------------- */
+const planeX = new THREE.Plane(V3(-1, 0, 0), 3);
+const planeY = new THREE.Plane(V3(0, -1, 0), 3);
+const planeZ = new THREE.Plane(V3(0, 0, -1), 3);
+const CLIP_ALL = [planeX, planeY, planeZ], CLIP_X = [planeX], NO_CLIP = [];
+const clipCur = { x: 3, y: 3, z: 3 };
+
+function mat(opts, clip = CLIP_ALL, Cls = THREE.MeshPhysicalMaterial) { const m = new Cls(opts); m.clippingPlanes = clip; return m; }
+function canvasTex(cv, srgb = true) { const t = new THREE.CanvasTexture(cv); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAX_ANISO; return t; }
+function makeDotTexture() {
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S); return canvasTex(cv, false);
+}
+function makeShadowTexture() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.5, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S); return canvasTex(cv, false);
+}
+const DOT = makeDotTexture();
+
+/* Variable-radius tube with outward normals */
+function vtube(curve, rFn, segs = 120, radial = 24) {
+  const fr = curve.computeFrenetFrames(segs, false);
+  const pos = [], nor = [], idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, p = curve.getPointAt(t), N = fr.normals[i], B = fr.binormals[i], r = rFn(t);
+    for (let j = 0; j <= radial; j++) {
+      const a = j / radial * TAU, c = Math.cos(a), s = Math.sin(a);
+      const nx = c * N.x + s * B.x, ny = c * N.y + s * B.y, nz = c * N.z + s * B.z;
+      pos.push(p.x + r * nx, p.y + r * ny, p.z + r * nz); nor.push(nx, ny, nz);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) {
+    const a = i * (radial + 1) + j, b = a + 1, c = a + radial + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx); return g;
+}
+const curve = pts => new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V3(...p)), false, 'centripetal');
+function lumpy(geo, amp, seed = 1) {
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const l = v.length();
+    const n = Math.sin(v.x * 7.1 + seed) * Math.sin(v.y * 6.3 + seed * 2) * Math.sin(v.z * 5.7 + seed * 3) + 0.5 * Math.sin(v.x * 15 + v.y * 11 + seed);
+    v.multiplyScalar((l + amp * n) / l); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals(); return geo;
+}
+
+/* ---------------------------------------------------------------------
+   Model registry. Organs add meshes to `model` and register them:
+   addPart(key, mesh, layer?) makes a mesh pickable as PARTS[key];
+   a mesh may instead carry userData.partAt(localPoint) → key.
+   addLayer(layer, obj) lets the Layers popover toggle it.
+   --------------------------------------------------------------------- */
+const model = new THREE.Group(); scene.add(model);
+const partMeshes = {}; const pickables = []; const layerObjs = {};
+function addPart(key, obj, layer) { (partMeshes[key] ||= []).push(obj); obj.userData.part = key; pickables.push(obj); if (layer) (layerObjs[layer] ||= []).push(obj); }
+function addPickable(obj, layer) { pickables.push(obj); if (layer) (layerObjs[layer] ||= []).push(obj); }
+function addLayer(layer, obj) { (layerObjs[layer] ||= []).push(obj); }
+function contactShadow(w, d, y, z = 0, opacity = 0.6) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: makeShadowTexture(), transparent: true, depthWrite: false, opacity }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); model.add(m); return m;
+}
+
+/* ===================== Organ: ear ===================== */
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+
+/* =====================================================================
+   Ear Atlas — organ module for the Atlas kit (see atlas-kit/README.md)
+   ===================================================================== */
+const CONFIG = {
+  id: 'ear', heroView: 'hero', introCut: 'section', resetCut: 'section', quizCut: 'section',
+  defaultDisease: 'wax', glass: ['bone', 'cavity'],
+  quizPool: ['pinna', 'canal', 'drum', 'malleus', 'incus', 'stapes', 'tube', 'cochlea', 'vestibule', 'canals', 'nerve'],
+  quizLayers: ['outer', 'inner', 'nerve', 'cavity'],
+  conditionGroups: [
+    ['Outer & middle ear · Conductive loss', ['wax', 'externa', 'media', 'perforation', 'otosclerosis']],
+    ['Inner ear · Sensorineural loss', ['presbycusis', 'nihl', 'meniere']],
+  ],
+  state: { aid: false, freq: 1000 },
+};
+const CUTS = { none: { x: 3, z: 3 }, section: { x: 3, z: 0.02 }, inner: { x: -0.27, z: 0.02 } };
+
+
+/* ---------- Content ---------- */
+const PARTS = {
+  pinna: { name: 'Auricle (Pinna)', group: 'Outer ear', c: '#ffb38a', tag: 'The visible outer ear',
+    about: `A curved plate of elastic cartilage covered by skin, with a soft fleshy lobule at the bottom. Its folds — the helix, antihelix, tragus and concha — are as individual as fingerprints.`,
+    fn: `Collects sound and funnels it into the ear canal. Its ridges subtly change incoming sound depending on where it comes from, helping the brain tell whether a sound is above, below, in front or behind.`,
+    clin: `A blow to the ear can cause bleeding under the skin (auricular hematoma), which must be drained to prevent “cauliflower ear”. The sun-exposed helix is a common site for skin cancer.`,
+    facts: [['Elastic', 'Cartilage type'], ['≈ 6 cm', 'Typical height'], ['Lobule', 'Only part without cartilage'], ['Direction', 'Helps locate sound']],
+    view: 'pinna', cut: null },
+  canal: { name: 'Ear Canal', group: 'Outer ear', c: '#ff9f7a', tag: 'External auditory canal', related: 'wax',
+    about: `A gently S-shaped tube about 2.5 cm long that runs from the bowl of the outer ear (concha) to the eardrum. The outer third is cartilage lined with hairs and wax glands; the inner two-thirds runs through bone.`,
+    fn: `Carries sound to the eardrum and resonates like an organ pipe, boosting pitches around 2–4 kHz — the range that matters most for understanding speech. Earwax cleans, lubricates and protects it.`,
+    clin: `Wax can build up and block the canal. Swimmer’s ear (otitis externa) is an infection of its skin. Objects such as cotton swabs push wax deeper and can injure the thin skin over bone.`,
+    facts: [['≈ 2.5 cm', 'Length'], ['≈ 7 mm', 'Diameter'], ['2–4 kHz', 'Resonance boost'], ['Self-cleaning', 'Skin migrates outward']],
+    view: 'canal', cut: 'section' },
+  drum: { name: 'Eardrum', group: 'Middle ear', c: '#c7d2e0', tag: 'Tympanic membrane', related: 'perforation',
+    about: `A thin, cone-shaped, pearly-gray membrane about 9 mm across that seals the end of the ear canal. The handle of the malleus is embedded in it, and its tip (the umbo) pulls the center inward.`,
+    fn: `Vibrates with sound and passes the motion to the ossicles. Because it is about 17 times larger than the stapes footplate, it concentrates sound energy onto the inner ear like a funnel.`,
+    clin: `Seen through an otoscope, a healthy drum shows a bright triangular “cone of light”. Redness and bulging suggest a middle-ear infection; a dark hole is a perforation.`,
+    facts: [['≈ 0.1 mm', 'Thickness'], ['≈ 9 mm', 'Diameter'], ['≈ 17 : 1', 'Area vs. footplate'], ['Cone of light', 'Otoscopy sign']],
+    view: 'drum', cut: 'section' },
+  malleus: { name: 'Malleus', group: 'Middle ear · Ossicles', c: '#f5d48a', tag: 'The hammer',
+    about: `The largest of the three ossicles. Its handle (manubrium) is attached to the eardrum and its rounded head sits in the attic, the upper part of the middle ear.`,
+    fn: `Picks up eardrum vibrations and passes them to the incus. Together the ossicles act as a lever that adds about 1.3× force — part of how the middle ear matches airborne sound to the fluid-filled inner ear.`,
+    clin: `The tensor tympani muscle pulls on the malleus to dampen loud, low-pitched sounds. The umbo — the tip of the handle — is a key landmark during otoscopy.`,
+    facts: [['≈ 8 mm', 'Length'], ['Hammer', 'Common name'], ['Umbo', 'Tip on the eardrum'], ['Tensor tympani', 'Attached muscle']],
+    view: 'middle', cut: 'section' },
+  incus: { name: 'Incus', group: 'Middle ear · Ossicles', c: '#f7c873', tag: 'The anvil',
+    about: `The middle ossicle. Its body forms a joint with the malleus head, and its long process reaches down to meet the stapes.`,
+    fn: `Relays vibration from the malleus to the stapes through two tiny synovial joints.`,
+    clin: `The slender long process has a fragile blood supply and can be eroded by chronic infection or cholesteatoma, breaking the chain (ossicular discontinuity) and causing conductive hearing loss.`,
+    facts: [['≈ 7 mm', 'Length'], ['Anvil', 'Common name'], ['2', 'Joints'], ['Lenticular', 'Process to stapes']],
+    view: 'middle', cut: 'section' },
+  stapes: { name: 'Stapes', group: 'Middle ear · Ossicles', c: '#ffe08a', tag: 'The stirrup — smallest bone in the body', related: 'otosclerosis',
+    about: `The smallest bone in the human body. Two arches (crura) meet at an oval footplate that fits into the oval window of the inner ear, sealed by a ring of ligament.`,
+    fn: `Works like a piston, pushing the oval window in and out to set the fluids of the cochlea in motion.`,
+    clin: `In otosclerosis, abnormal bone growth locks the footplate in place. Surgery (stapedotomy) bypasses it with a tiny prosthesis and usually restores hearing.`,
+    facts: [['≈ 3 mm', 'Length'], ['Stirrup', 'Common name'], ['Oval window', 'Footplate seat'], ['Stapedius', 'Smallest muscle']],
+    view: 'stapes', cut: 'section' },
+  cavity: { name: 'Middle Ear Cavity', group: 'Middle ear', c: '#ff8f9c', tag: 'The air-filled tympanic cavity', related: 'media',
+    about: `A small air-filled space in the temporal bone lined with mucous membrane. Its upper part, the attic (epitympanum), houses the heads of the malleus and incus.`,
+    fn: `Lets the eardrum and ossicles vibrate freely in air. It opens forward into the Eustachian tube and backward into the air cells of the mastoid.`,
+    clin: `Fluid or pus here — otitis media — is one of the most common reasons children see a doctor. Long-standing disease can lead to cholesteatoma, a destructive skin cyst.`,
+    facts: [['≈ 1–2 mL', 'Volume'], ['Air', 'Normally filled with'], ['Mastoid', 'Connects behind'], ['Attic', 'Upper part']],
+    view: 'middle', cut: 'section' },
+  tube: { name: 'Eustachian Tube', group: 'Middle ear', c: '#ff7a8a', tag: 'Pressure valve to the throat', related: 'media',
+    about: `A 3.5–4 cm channel, part bone and part cartilage, that runs forward and down from the middle ear to the back of the nose (nasopharynx).`,
+    fn: `Opens briefly when you swallow or yawn to balance air pressure on both sides of the eardrum and to drain mucus from the middle ear.`,
+    clin: `In young children it is shorter, flatter and floppier, so it blocks easily — one reason ear infections are so common. The pressure pain of “airplane ear” comes from a tube that won’t open.`,
+    facts: [['≈ 36 mm', 'Length (adult)'], ['Swallowing', 'Opens it'], ['Flatter', 'In children'], ['Nasopharynx', 'Leads to']],
+    view: 'tube', cut: 'section' },
+  cochlea: { name: 'Cochlea', group: 'Inner ear', c: '#64d2ff', tag: 'The snail-shaped hearing organ', related: 'presbycusis',
+    about: `A fluid-filled spiral of about 2¾ turns carved into the densest bone of the skull. Three fluid channels run along its length, separated by the basilar membrane.`,
+    fn: `Converts vibration into nerve signals. Each place along it responds best to one pitch — high frequencies at the base, low frequencies at the apex — shown by the rainbow band inside. Open <b>Layers</b> and drag <b>Sound pitch</b> to move the traveling wave.`,
+    clin: `Damage to cochlear hair cells causes sensorineural hearing loss — the most common, usually permanent type. Cochlear implants bypass damaged hair cells and stimulate the nerve directly.`,
+    facts: [['≈ 2¾', 'Turns'], ['≈ 35 mm', 'Length uncoiled'], ['20 Hz–20 kHz', 'Hearing range'], ['Base → apex', 'High → low pitch']],
+    view: 'cochlea', cut: 'section' },
+  corti: { name: 'Organ of Corti', group: 'Inner ear', c: '#bf5af2', tag: 'Hair cells on the basilar membrane', related: 'nihl',
+    about: `The sensory strip resting on the basilar membrane — the glowing band inside the cochlea. It holds one row of inner hair cells and three rows of outer hair cells, each topped with a bundle of stereocilia.`,
+    fn: `When the basilar membrane moves, stereocilia bend and open ion channels, turning motion into electrical signals. Outer hair cells amplify quiet sounds; inner hair cells send most of the signals to the brain.`,
+    clin: `Human hair cells do not grow back. Loud noise, aging and some medicines (ototoxic drugs) destroy them — usually the high-pitch cells at the base first.`,
+    facts: [['≈ 3,500', 'Inner hair cells'], ['≈ 12,000', 'Outer hair cells'], ['None', 'Regrowth in humans'], ['Stereocilia', 'Motion sensors']],
+    view: 'cochlea', cut: 'section' },
+  vestibule: { name: 'Vestibule', group: 'Inner ear', c: '#30d158', tag: 'Senses gravity and straight-line motion', related: 'meniere',
+    about: `The central chamber of the inner ear, between the cochlea and the semicircular canals. It contains two fluid-filled sacs — the utricle and the saccule.`,
+    fn: `The utricle and saccule carry tiny calcium crystals (otoconia) on a gel layer that shifts with gravity and acceleration, telling the brain which way is down.`,
+    clin: `Crystals that break loose and drift into a canal cause benign paroxysmal positional vertigo (BPPV) — brief spinning with head movements, treated with repositioning maneuvers such as the Epley maneuver.`,
+    facts: [['Utricle', 'Horizontal motion'], ['Saccule', 'Vertical motion'], ['Otoconia', 'Ear crystals'], ['Oval window', 'In its wall']],
+    view: 'inner', cut: 'section' },
+  canals: { name: 'Semicircular Canals', group: 'Inner ear', c: '#5ac8fa', tag: 'Sense head rotation', related: 'meniere',
+    about: `Three fluid-filled loops — anterior (superior), posterior and lateral — set at right angles to one another. Each widens into an ampulla at one end.`,
+    fn: `When the head turns, fluid lags behind and bends a gel flap (cupula) in the ampulla, signaling the direction and speed of rotation. Together they sense turning in any direction.`,
+    clin: `They drive the vestibulo-ocular reflex that keeps vision steady while the head moves. Inflammation of the vestibular nerve (vestibular neuritis) causes sudden, severe vertigo.`,
+    facts: [['3', 'Per ear'], ['90°', 'To each other'], ['Ampulla', 'Sensor bulge'], ['Rotation', 'What they sense']],
+    view: 'canals', cut: 'section' },
+  nerve: { name: 'Vestibulocochlear Nerve', group: 'Connections', c: '#f6d98a', tag: 'Cranial nerve VIII',
+    about: `Formed by the cochlear nerve (hearing) and the vestibular nerve (balance), it travels through the internal auditory canal to the brainstem.`,
+    fn: `Carries sound signals to the cochlear nuclei and balance signals to the vestibular nuclei. Watch impulses race toward the brain while sound plays.`,
+    clin: `A slow-growing benign tumor on this nerve — vestibular schwannoma (acoustic neuroma) — typically causes one-sided hearing loss and tinnitus. Unexplained hearing loss in one ear should always be checked.`,
+    facts: [['CN VIII', 'Cranial nerve'], ['≈ 30,000', 'Cochlear fibers'], ['2', 'Divisions'], ['Brainstem', 'Destination']],
+    view: 'nerve', cut: 'section' },
+  bone: { name: 'Temporal Bone', group: 'Connections', c: '#e9dcc6', tag: 'The skull bone that houses the ear',
+    about: `A bone at the side and base of the skull. Its petrous part — among the hardest bone in the body — encases the middle and inner ear. It is shown here as a frosted block.`,
+    fn: `Protects the delicate hearing and balance organs. The honeycomb of air cells in the mastoid, behind the ear, connects with the middle ear.`,
+    clin: `Mastoiditis is an infection spreading from the middle ear into the mastoid. Temporal bone fractures can cause hearing loss, vertigo and facial weakness.`,
+    facts: [['Petrous', 'Densest part'], ['Mastoid', 'Air cells'], ['CN VII', 'Facial nerve runs through'], ['Frosted', 'Shown semi-clear']],
+    view: 'hero', cut: null },
+};
+
+/* Audiogram shapes: extra dB loss at 250, 500, 1k, 2k, 4k, 8k Hz at full severity */
+const DISEASES = {
+  wax: { name: 'Earwax Blockage', short: 'Earwax', c: '#e0a84e', part: 'canal', where: 'Ear canal', tag: 'Impacted wax plugs the canal', kind: 'Conductive',
+    stages: ['Partial', 'Near-complete', 'Complete'], shape: [25, 30, 30, 35, 40, 40],
+    overview: `Earwax is normal and protective — the canal usually cleans itself as its skin migrates outward. But wax can build up and harden, especially with cotton-swab use, hearing aids or earplugs, until it plugs the canal and stops sound reaching the eardrum.`,
+    model: ['A plug of wax grows in the ear canal', 'Sound waves are blocked before they reach the eardrum', 'The eardrum and ossicles barely move — a conductive loss'],
+    symptoms: ['Muffled hearing', 'Feeling of fullness', 'Itching', 'Tinnitus', 'Dizziness or cough (rarely)'],
+    risks: ['Cotton swab use', 'Hearing aids or earplugs', 'Narrow or hairy canals', 'Older age'],
+    treatment: `Softening drops (oil or over-the-counter preparations) often clear it. A clinician can irrigate the canal or remove wax with a curette or microsuction. Avoid cotton swabs and ear candles, which push wax deeper. Hearing returns once the canal is clear.`,
+    facts: [['Very common', 'Especially in older adults'], ['Reversible', 'Once wax is removed']],
+    lnote: 'Everything sounds quieter and muffled — like wearing an earplug.', view: 'canal', cut: 'section' },
+  externa: { name: 'Swimmer’s Ear', short: 'Otitis externa', c: '#ff9f0a', part: 'canal', where: 'Ear canal skin', tag: 'Infection of the ear canal', kind: 'Conductive',
+    stages: ['Mild', 'Moderate', 'Severe'], shape: [20, 20, 20, 25, 25, 30],
+    overview: `Otitis externa is an infection — usually bacterial — of the skin lining the ear canal. Water trapped in the canal softens the skin and lets germs in. The canal becomes red, swollen and very tender, and can swell almost shut.`,
+    model: ['The canal skin turns red and inflamed', 'The canal swells and narrows', 'Less sound reaches the eardrum'],
+    symptoms: ['Pain, worse when the ear is tugged', 'Itching', 'Discharge', 'Muffled hearing', 'Swollen, red canal'],
+    risks: ['Swimming', 'Humid climates', 'Scratching or cotton swabs', 'Eczema', 'Earbuds or hearing aids'],
+    treatment: `Antibiotic (often with steroid) ear drops, pain relief and keeping the ear dry usually clear it within one to two weeks. If the canal is badly swollen a clinician may insert a wick so drops can get in. People with diabetes need prompt care, as a rare severe form can spread to bone.`,
+    facts: [['Swimmers', 'Most at risk'], ['7–10 days', 'Typical drop course']],
+    lnote: 'A mild, even muffling across all pitches.', view: 'canal', cut: 'section' },
+  media: { name: 'Middle Ear Infection', short: 'Otitis media', c: '#ff453a', part: 'cavity', where: 'Middle ear', tag: 'Fluid and infection behind the eardrum', kind: 'Conductive',
+    stages: ['Fluid (effusion)', 'Acute infection', 'Bulging drum'], shape: [35, 35, 30, 25, 25, 30],
+    overview: `Often after a cold, the Eustachian tube swells shut, so the middle ear can no longer ventilate or drain. Fluid collects behind the eardrum and can become infected. Pressure builds, the drum reddens and bulges, and the ossicles can no longer move freely.`,
+    model: ['The Eustachian tube swells and closes', 'Fluid fills the middle ear from below', 'The eardrum turns red and bulges outward'],
+    symptoms: ['Ear pain', 'Fever', 'Muffled hearing', 'Tugging at the ear (infants)', 'Irritability & poor sleep', 'Discharge if the drum ruptures'],
+    risks: ['Age 6 months – 2 years', 'Daycare', 'Second-hand smoke', 'Bottle-feeding lying down', 'Colds & allergies', 'Cleft palate'],
+    treatment: `Many infections clear on their own within a few days, so pain relief and watchful waiting are common first steps. Antibiotics are used for severe or persistent cases and in young infants. Children with repeated infections or long-lasting fluid may have tiny ventilation tubes (grommets) placed in the eardrum.`,
+    facts: [['≈ 5 in 6', 'Children have one by age 3'], ['#1', 'Reason for pediatric antibiotics']],
+    lnote: 'Low and mid pitches fade, as if listening underwater.', view: 'middle', cut: 'section' },
+  perforation: { name: 'Perforated Eardrum', short: 'Perforation', c: '#ff6482', part: 'drum', where: 'Eardrum', tag: 'A hole or tear in the eardrum', kind: 'Conductive',
+    stages: ['Small', 'Medium', 'Large'], shape: [30, 25, 25, 20, 25, 30],
+    overview: `A tear or hole in the eardrum, caused by an infection bursting through, a sudden pressure change (barotrauma), a loud blast, or an object poked into the ear. With less membrane to catch sound, the drum drives the ossicles less effectively — larger holes cause more hearing loss.`,
+    model: ['A hole opens in the eardrum', 'The membrane catches less sound energy', 'The middle ear is exposed to water and germs'],
+    symptoms: ['Sudden pain that may ease quickly', 'Drainage (clear, pus or bloody)', 'Hearing loss', 'Tinnitus', 'Vertigo (sometimes)'],
+    risks: ['Middle ear infection', 'Cotton swabs or objects', 'Flying or diving', 'Explosions or a slap to the ear'],
+    treatment: `Most perforations heal on their own within weeks to a few months. Keep the ear dry and avoid swimming until it heals. A hole that persists can be closed with a paper patch or a surgical graft (tympanoplasty).`,
+    facts: [['Weeks', 'Typical healing time'], ['Keep dry', 'Key advice']],
+    lnote: 'Sound is quieter overall; larger holes muffle more.', view: 'drum', cut: 'section' },
+  otosclerosis: { name: 'Otosclerosis', c: '#ffd60a', part: 'stapes', where: 'Stapes', tag: 'Bone growth locks the stapes', kind: 'Conductive',
+    stages: ['Early', 'Moderate', 'Advanced'], shape: [45, 40, 35, 25, 30, 30],
+    overview: `Abnormal bone remodeling around the oval window gradually locks the stapes footplate in place. The stirrup can no longer piston in and out, so vibration reaching the eardrum is not passed on to the inner ear. It usually begins in early adulthood and often runs in families.`,
+    model: ['New bone grows around the stapes footplate', 'The stapes stiffens — watch its motion fade', 'The eardrum still moves, but little reaches the cochlea'],
+    symptoms: ['Slowly worsening hearing, often both ears', 'Low pitches lost first', 'Hearing better in noise', 'Tinnitus', 'Own voice sounds quiet'],
+    risks: ['Family history', 'Ages 15–45', 'Female sex', 'Pregnancy may worsen it'],
+    treatment: `Hearing aids work well. Surgery — stapedotomy or stapedectomy — replaces or bypasses the fixed stapes with a tiny prosthesis and restores hearing in most people.`,
+    facts: [['≈ 90%', 'Surgical success'], ['15–45', 'Usual age of onset']],
+    lnote: 'Deep sounds such as the drum fade first.', view: 'stapes', cut: 'section' },
+  presbycusis: { name: 'Age-Related Hearing Loss', short: 'Presbycusis', c: '#64d2ff', part: 'corti', where: 'Cochlea', tag: 'Gradual loss of high-pitched hearing', kind: 'Sensorineural', aid: true,
+    stages: ['Mild', 'Moderate', 'Severe'], shape: [10, 15, 25, 45, 60, 70],
+    overview: `With age, hair cells at the base of the cochlea — which detect high pitches — wear out, along with the nerve fibers and blood supply that serve them. The loss is gradual and affects both ears, making speech sound mumbled because consonants like s, f, th and k are high-pitched.`,
+    model: ['High-pitch hair cells at the cochlear base fade first', 'The damaged zone creeps toward the apex', 'Fewer nerve impulses travel to the brain'],
+    symptoms: ['Speech sounds mumbled', 'Trouble hearing in noisy places', 'Missing high voices & birdsong', 'Turning up the TV', 'Tinnitus'],
+    risks: ['Aging', 'Lifetime noise exposure', 'Family history', 'Diabetes & heart disease', 'Smoking', 'Ototoxic medicines'],
+    treatment: `Hair-cell loss is permanent, but hearing aids help most people and cochlear implants help when loss is severe. Treating hearing loss supports communication and social life and may lower the risk of cognitive decline. Captions, assistive listening devices and facing the speaker help too.`,
+    facts: [['≈ 1 in 3', 'Adults aged 65–74'], ['≈ 1 in 2', 'Adults over 75']],
+    lnote: 'Birdsong and the hiss of “s” sounds vanish first; deep sounds stay.', view: 'cochlea', cut: 'section' },
+  nihl: { name: 'Noise-Induced Hearing Loss', short: 'Noise damage', c: '#bf5af2', part: 'corti', where: 'Cochlea', tag: 'Loud sound destroys hair cells', kind: 'Sensorineural', aid: true,
+    stages: ['Early notch', 'Moderate', 'Severe'], shape: [5, 5, 10, 30, 65, 35],
+    overview: `Very loud sounds — or long exposure to moderately loud ones — over-stimulate and destroy hair cells and their nerve connections. Damage typically starts around 4,000 Hz, leaving a characteristic “notch” on the hearing test. It is permanent, but entirely preventable.`,
+    model: ['Hair cells tuned near 4 kHz are destroyed first', 'The dead zone spreads to neighboring pitches', 'Ringing (tinnitus) often follows'],
+    symptoms: ['Ringing or buzzing (tinnitus)', 'Muffled hearing after loud events', 'Trouble following speech in noise', 'Distorted sounds'],
+    risks: ['Concerts & clubs', 'Earbuds at high volume', 'Firearms & fireworks', 'Power tools & machinery', 'Noisy workplaces'],
+    treatment: `Prevention is key: turn it down, step away, and wear earplugs or earmuffs. Sounds above about 85 dB can cause damage with long exposure; above about 120 dB, almost instantly. Hearing aids help existing loss, and many include tinnitus-relief features.`,
+    facts: [['85 dB', 'Risk threshold over 8 h'], ['100%', 'Preventable']],
+    lnote: 'A ringing tone appears and the high-mid pitches drop out.', view: 'cochlea', cut: 'section' },
+  meniere: { name: 'Ménière’s Disease', short: 'Ménière’s', c: '#30d158', part: 'vestibule', where: 'Inner ear fluid', tag: 'Fluid build-up causes vertigo attacks', kind: 'Sensorineural',
+    stages: ['Early', 'Intermediate', 'Late'], shape: [55, 50, 40, 25, 20, 25],
+    overview: `An inner-ear disorder in which excess endolymph fluid builds up in the membranous labyrinth (endolymphatic hydrops). Pressure swings trigger attacks of spinning vertigo lasting 20 minutes to several hours, with roaring tinnitus, ear fullness and fluctuating low-pitched hearing loss.`,
+    model: ['The fluid-filled sacs swell (hydrops)', 'Low-pitch hair cells at the cochlear apex are hit first', 'Balance organs misfire, causing vertigo'],
+    symptoms: ['Spinning vertigo attacks', 'Fluctuating hearing loss', 'Roaring tinnitus', 'Ear fullness or pressure', 'Nausea & vomiting'],
+    risks: ['Ages 40–60', 'Family history', 'Migraine', 'Autoimmune conditions', 'Head injury'],
+    treatment: `There is no cure, but symptoms can be controlled: a low-salt diet, limiting caffeine and alcohol, diuretics, and anti-vertigo medicines during attacks. Steroid or gentamicin injections through the eardrum, or surgery, are options for frequent attacks. Vestibular rehabilitation helps balance between attacks.`,
+    facts: [['20 min–12 h', 'Attack length'], ['Usually one', 'Ear affected']],
+    lnote: 'A low roar sets in and deep sounds fade.', view: 'inner', cut: 'section' },
+};
+
+const GROUPS = [
+  ['Outer ear', ['pinna', 'canal']],
+  ['Middle ear', ['drum', 'malleus', 'incus', 'stapes', 'cavity', 'tube']],
+  ['Inner ear', ['cochlea', 'corti', 'vestibule', 'canals']],
+  ['Connections', ['nerve', 'bone']],
+];
+
+const VIEWS = {
+  hero: { p: [3.0, 1.45, 5.6], t: [0.1, -0.05, 0] },
+  pinna: { p: [5.4, 0.55, 2.0], t: [1.3, 0.12, 0] },
+  canal: { p: [0.8, 0.9, 3.3], t: [0.66, 0.02, 0] },
+  drum: { p: [1.25, 0.45, 2.45], t: [0.22, 0.05, 0] },
+  middle: { p: [0.75, 0.75, 3.1], t: [-0.02, 0.12, 0] },
+  stapes: { p: [0.05, 0.45, 2.0], t: [-0.2, 0.05, 0] },
+  tube: { p: [0.7, -0.85, 3.4], t: [-0.25, -0.65, 0] },
+  inner: { p: [-0.05, 0.85, 3.0], t: [-0.55, 0.02, 0] },
+  cochlea: { p: [0.25, -0.9, 2.3], t: [-0.6, -0.22, 0.2] },
+  canals: { p: [-0.05, 1.8, 2.1], t: [-0.43, 0.15, -0.15] },
+  nerve: { p: [-1.5, 1.2, 3.1], t: [-1.0, 0.0, -0.1] },
+};
+
+const LAYERS = [
+  ['bone', 'Temporal bone', '#e9dcc6', true], ['outer', 'Outer ear', '#ffb38a', true], ['cavity', 'Middle ear lining', '#ff8f9c', true],
+  ['inner', 'Inner ear', '#64d2ff', true], ['nerve', 'Nerve', '#f6d98a', true], ['sound', 'Sound waves', '#7ff6ff', true],
+];
+
+Object.assign(ICONS.d, {
+
+    wax: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 8h12.5M2.5 16h12.5"/><path d="M19 6.5v11"/><ellipse cx="10" cy="12" rx="3.2" ry="3.4" fill="currentColor" opacity=".65"/></svg>',
+    externa: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 9.5c4 1.4 8.5 1.4 12.5 0M2.5 14.5c4-1.4 8.5-1.4 12.5 0"/><path d="M19 6.5v11"/><path d="M8 2.5S5.8 5.1 5.8 6.4a2.2 2.2 0 0 0 4.4 0C10.2 5.1 8 2.5 8 2.5Z" fill="currentColor" opacity=".55"/></svg>',
+    media: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M4.2 14.5h15.6"/><path d="M5.5 17.2c2.2.8 4.2.8 6.5 0s4.3-.8 6.5 0" opacity=".7"/></svg>',
+    perforation: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M11.5 4.5v7"/><circle cx="14.6" cy="14.6" r="2.6" stroke-dasharray="1.6 1.3"/></svg>',
+    otosclerosis: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3.5v4"/><path d="M12 7.5c-3.8 1.8-5 5.6-5 10M12 7.5c3.8 1.8 5 5.6 5 10"/><rect x="4.5" y="17.5" width="15" height="3" rx="1.5" fill="currentColor" opacity=".6"/></svg>',
+    presbycusis: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 19V7M8 19V8.5M12 19v-6M16 19v-3.5M20 19v-1.5"/></svg>',
+    nihl: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h3l2-6 3.2 12 2.3-8 1.8 4H21.5"/></svg>',
+    meniere: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 12a1.5 1.5 0 1 1 1.5 1.5A3 3 0 1 1 15 9a4.5 4.5 0 1 1-6 6A6 6 0 1 1 18 7"/></svg>',
+});
+
+/* Hearing math */
+const AF = [250, 500, 1000, 2000, 4000, 8000];
+const NORMAL = [5, 5, 5, 5, 10, 10];
+const thresholds = (D, s, aided) => AF.map((f, i) => { const t = NORMAL[i] + s * D.shape[i]; return aided ? NORMAL[i] + (t - NORMAL[i]) * 0.4 : t; });
+const ptaOf = t => (t[1] + t[2] + t[3]) / 3;
+const DEGREES = [[25, 'Normal hearing'], [40, 'Mild loss'], [55, 'Moderate loss'], [70, 'Moderately severe'], [90, 'Severe loss'], [999, 'Profound loss']];
+const degreeOf = p => DEGREES.find(d => p <= d[0])[1];
+const placeOf = f => 1 - Math.log10(f / 165.4 + 0.88) / 2.1; // Greenwood: 0 = base, 1 = apex
+const fmtHz = f => f < 1000 ? Math.round(f / 5) * 5 + ' Hz' : (f / 1000).toFixed(f < 2000 ? 1 : 0).replace('.0', '') + ' kHz';
+
+/* =====================================================================
+   Build the ear
+   ===================================================================== */
+const ear = model;
+
+// ---------- Auricle (procedural): polar mesh around the canal opening ----------
+const PO = V3(1.24, 0.02, 0.0);           // canal opening (local origin): u → +z (anterior), v → +y, w → +x (lateral)
+const PR_C = 0.18, HOLE_W = -0.22, TILT = 15 * DEG;
+const RTAB = [[0, 0.27], [25, 0.36], [55, 0.78], [85, 1.04], [112, 1.12], [138, 1.0], [162, 0.8], [188, 0.7], [215, 0.68], [242, 0.8], [268, 0.86], [292, 0.66], [318, 0.34], [340, 0.26]];
+function rOut(thd) {
+  thd = ((thd % 360) + 360) % 360; const n = RTAB.length; let k = n - 1;
+  for (let i = 0; i < n; i++) { const a1 = i + 1 < n ? RTAB[i + 1][0] : 360; if (thd >= RTAB[i][0] && thd < a1) { k = i; break; } }
+  const g = i => RTAB[(i + n) % n][1], a0 = RTAB[k][0], a1 = k + 1 < n ? RTAB[k + 1][0] : 360, t = (thd - a0) / (a1 - a0);
+  const p0 = g(k - 1), p1 = g(k), p2 = g(k + 1), p3 = g(k + 2);
+  return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+}
+function segD(px, py, pts) {
+  let m = 1e9;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay;
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+    m = Math.min(m, Math.hypot(px - ax - dx * t, py - ay - dy * t));
+  }
+  return m;
+}
+const AH = [[-0.1, -0.36], [-0.3, -0.2], [-0.42, 0.06], [-0.44, 0.34], [-0.36, 0.58]];
+const AHS = [[-0.36, 0.58], [-0.26, 0.78], [-0.08, 0.9]];
+const AHI = [[-0.36, 0.58], [-0.16, 0.6], [0.08, 0.56]];
+const CRUS = [[0.32, 0.3], [0.14, 0.27], [-0.04, 0.19]];
+const band = (x, a, b, f) => smooth(a - f, a + f, x) * (1 - smooth(b - f, b + f, x));
+function pinnaField(u, v, rho) {
+  const wt = 0.34 * smooth(0.1, -0.8, u);
+  const e = Math.hypot((u + 0.1) / 0.32, (v - 0.08) / 0.46);
+  const bowl = -0.2 * (1 - smooth(0.55, 1.0, e)) - 0.06 * (1 - smooth(PR_C, PR_C + 0.25, rho));
+  const lob = smooth(-0.36, -0.62, v);
+  let ridge = Math.max(0.13 * Math.exp(-((segD(u, v, AH) / 0.08) ** 2)), 0.1 * Math.exp(-((segD(u, v, AHS) / 0.06) ** 2)), 0.085 * Math.exp(-((segD(u, v, AHI) / 0.05) ** 2)));
+  ridge += 0.07 * Math.exp(-((segD(u, v, CRUS) / 0.05) ** 2));
+  ridge += 0.17 * Math.exp(-((u - 0.24) ** 2 + (v + 0.02) ** 2) / 0.0081) + 0.12 * Math.exp(-((u + 0.14) ** 2 + (v + 0.34) ** 2) / 0.0064);
+  const fade = smooth(PR_C, PR_C + 0.15, rho);
+  const front = 0.02 + wt + bowl + ridge * (1 - lob) + 0.05 * lob;
+  const back = wt - 0.075 + bowl * 0.9;
+  return { front: HOLE_W + (front - HOLE_W) * fade, back: HOLE_W - 0.05 + (back - HOLE_W + 0.05) * fade, bowl, wt };
+}
+const pinnaWorld = (u, v, w, out = new THREE.Vector3()) => {
+  const c = Math.cos(TILT), s = Math.sin(TILT);
+  return out.set(PO.x + w, PO.y + u * s + v * c, PO.z + u * c - v * s);
+};
+const pinnaRim = thd => { const hw = band(thd, 50, 245, 18), lw = band(thd, 245, 305, 15); return { rimR: 0.045 + 0.03 * hw + 0.06 * lw, rimH: 0.09 * hw + 0.03 * lw }; };
+function buildPinna() {
+  const NTH = 168, NF = 34, NA = 12, NB = 14, ROWS = NF + NA + NB;
+  const pos = new Float32Array(NTH * ROWS * 3), col = new Float32Array(NTH * ROWS * 3);
+  const SKIN = new THREE.Color('#eab096'), DEEP = new THREE.Color('#b86e5c'), RIMC = new THREE.Color('#ef9f86'), tmp = new THREE.Color(), pv = new THREE.Vector3();
+  let n = 0;
+  const put = (u, v, w, cc) => { pinnaWorld(u, v, w, pv); pos.set([pv.x, pv.y, pv.z], n * 3); col.set([cc.r, cc.g, cc.b], n * 3); n++; };
+  for (let i = 0; i < NTH; i++) {
+    const thd = i / NTH * 360, th = thd * DEG, c = Math.cos(th), s = Math.sin(th);
+    const ro = rOut(thd), { rimR, rimH } = pinnaRim(thd), rs = ro - rimR;
+    const F = rho => { const p = pinnaField(rho * c, rho * s, rho); p.rise = rimH * smooth(rs - 0.22, rs, rho) * smooth(PR_C, PR_C + 0.15, rho); p.front += p.rise; return p; };
+    for (let k = 0; k < NF; k++) {
+      const rho = PR_C + (rs - PR_C) * (k / (NF - 1)), p = F(rho);
+      const ao = clamp((p.wt + 0.02 - p.front) / 0.26, 0, 1);
+      tmp.copy(SKIN).lerp(DEEP, ao * 0.75).lerp(RIMC, clamp(p.rise / 0.1, 0, 1) * 0.35);
+      put(rho * c, rho * s, p.front, tmp);
+    }
+    const top = F(rs), mid = (top.front + top.back) / 2, half = (top.front - top.back) / 2;
+    tmp.copy(SKIN).lerp(RIMC, 0.3);
+    for (let k = 1; k <= NA; k++) { const a = k / (NA + 1) * Math.PI, rho = rs + rimR * Math.sin(a); put(rho * c, rho * s, mid + half * Math.cos(a), tmp); }
+    for (let k = 0; k < NB; k++) {
+      const rho = rs + (PR_C + 0.02 - rs) * (k / (NB - 1)), p = F(rho);
+      tmp.copy(SKIN).multiplyScalar(0.93); put(rho * c, rho * s, p.back, tmp);
+    }
+  }
+  const idx = [];
+  for (let i = 0; i < NTH; i++) for (let k = 0; k < ROWS; k++) {
+    const i2 = (i + 1) % NTH, k2 = (k + 1) % ROWS;
+    const a = i * ROWS + k, b = i * ROWS + k2, cc = i2 * ROWS + k, d = i2 * ROWS + k2;
+    idx.push(a, cc, b, b, cc, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const pinnaMat = mat({ color: 0xffffff, vertexColors: true, roughness: 0.5, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ff9f8a'), clearcoat: 0.12, clearcoatRoughness: 0.5, side: THREE.DoubleSide }, CLIP_X);
+const pinna = new THREE.Mesh(buildPinna(), pinnaMat); ear.add(pinna); addPart('pinna', pinna, 'outer');
+const pinnaAt = (thd, rho, wOff = 0) => { const th = thd * DEG, u = rho * Math.cos(th), v = rho * Math.sin(th); const p = pinnaField(u, v, rho); return pinnaWorld(u, v, p.front + wOff); };
+
+// ---------- Ear canal ----------
+const CANAL_S = V3(PO.x + HOLE_W, PO.y, PO.z);
+const D0 = V3(0.27, -0.03, 0.0);
+const canalCurve = curve([CANAL_S, [0.86, 0.08, -0.03], [0.6, 0.05, 0.0], [0.4, -0.01, 0.02], D0]);
+const canalR = (t, sw = 0) => (0.18 - 0.03 * Math.sin(Math.PI * t) + 0.012 * t) * (1 - sw * 0.45 * Math.sin(Math.PI * clamp(t * 1.15, 0, 1)));
+const CANAL_OK = new THREE.Color('#eaa592'), CANAL_RED = new THREE.Color('#d9493c');
+const canalMat = mat({ color: CANAL_OK.clone(), roughness: 0.5, sheen: 0.5, sheenColor: new THREE.Color('#ff8f80'), clearcoat: 0.2, side: THREE.DoubleSide });
+const canal = new THREE.Mesh(vtube(canalCurve, t => canalR(t), 90, 40), canalMat); ear.add(canal); addPart('canal', canal, 'outer');
+function buildCanal(sw) { canal.geometry.dispose(); canal.geometry = vtube(canalCurve, t => canalR(t, sw), 90, 40); }
+
+// Wax plug
+const WAX_T = 0.42;
+const waxMat = mat({ color: '#c98a32', emissive: '#5a3208', emissiveIntensity: 0.35, roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.25, sheen: 0.5, sheenColor: new THREE.Color('#ffc46b') }, CLIP_X);
+const wax = new THREE.Mesh(lumpy(new THREE.IcosahedronGeometry(1, 4), 0.1, 2), waxMat);
+wax.position.copy(canalCurve.getPointAt(WAX_T)); wax.quaternion.setFromUnitVectors(V3(0, 0, 1), canalCurve.getTangentAt(WAX_T)); wax.visible = false; ear.add(wax);
+
+// ---------- Eardrum ----------
+const DN = V3(1, -0.3, 0.12).normalize();
+const DE1 = V3(0, 1, 0).addScaledVector(DN, -DN.y).normalize();
+const DE2 = new THREE.Vector3().crossVectors(DN, DE1).normalize();
+const DRUM_R = 0.205;
+function buildDrum(bulge) {
+  const NR = 22, NJ = 72, pos = [], uv = [], idx = [];
+  for (let i = 0; i <= NR; i++) for (let j = 0; j <= NJ; j++) {
+    const r = i / NR, ph = j / NJ * TAU, rho = r * DRUM_R;
+    const depth = -0.045 * Math.pow(1 - r, 0.9) + bulge * (1 - r * r);
+    pos.push(rho * Math.cos(ph), rho * Math.sin(ph), depth);
+    uv.push(0.5 + 0.5 * r * Math.sin(ph), 0.5 + 0.5 * r * Math.cos(ph));
+  }
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NJ; j++) { const a = i * (NJ + 1) + j, b = a + 1, c = a + NJ + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const drumCv = document.createElement('canvas'); drumCv.width = drumCv.height = 512;
+function drawDrum(red, hole) {
+  const g = drumCv.getContext('2d'), S = 512, C = S / 2;
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, S, S);
+  const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+  let gr = g.createRadialGradient(C, C, 0, C, C, C);
+  gr.addColorStop(0, mix('#b9c2cd', '#d3584a', red)); gr.addColorStop(0.75, mix('#d2d8df', '#e0705f', red)); gr.addColorStop(1, mix('#d9c2bb', '#b53a2e', red));
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.strokeStyle = `rgba(255,255,255,${0.07 * (1 - red)})`; g.lineWidth = 2;
+  for (let i = 0; i < 64; i++) { const a = i / 64 * TAU; g.beginPath(); g.moveTo(C + Math.cos(a) * 30, C + Math.sin(a) * 30); g.lineTo(C + Math.cos(a) * 250, C + Math.sin(a) * 250); g.stroke(); }
+  if (red > 0.05) { g.strokeStyle = `rgba(150,20,20,${0.55 * red})`; g.lineWidth = 3; for (let i = 0; i < 9; i++) { const a = -1.9 + i * 0.12; g.beginPath(); g.moveTo(C + Math.cos(a) * 240, C + Math.sin(a) * 240); g.quadraticCurveTo(C + Math.cos(a + 0.1) * 150, C + Math.sin(a + 0.1) * 150, C + Math.cos(a) * 70, C + Math.sin(a) * 70); g.stroke(); } }
+  g.strokeStyle = `rgba(255,246,228,${0.85 - 0.4 * red})`; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.moveTo(C + 4, C + 8); g.lineTo(C - 18, 78); g.stroke();
+  g.fillStyle = `rgba(255,248,235,${0.9 - 0.4 * red})`; g.beginPath(); g.arc(C - 20, 70, 13, 0, TAU); g.fill();
+  if (red < 0.9) {
+    gr = g.createLinearGradient(C, C, C + 190, C + 190); gr.addColorStop(0, `rgba(255,255,255,${0.85 * (1 - red)})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(C + 10, C + 18); g.lineTo(C + 200, C + 150); g.lineTo(C + 150, C + 205); g.closePath(); g.fill();
+  }
+  g.strokeStyle = 'rgba(120,90,80,.5)'; g.lineWidth = 10; g.beginPath(); g.arc(C, C, C - 5, 0, TAU); g.stroke();
+  if (hole > 0.01) {
+    const hx = C + 46, hy = C + 58, R = 22 + 120 * hole;
+    const path = () => { g.beginPath(); for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, rr = R * (1 + 0.1 * Math.sin(a * 5 + 1) + 0.06 * Math.sin(a * 11)); g.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.9); } g.closePath(); };
+    g.strokeStyle = 'rgba(170,40,40,.8)'; g.lineWidth = 14; path(); g.stroke();
+    g.globalCompositeOperation = 'destination-out'; path(); g.fill(); g.globalCompositeOperation = 'source-over';
+  }
+}
+drawDrum(0, 0);
+const drumTex = canvasTex(drumCv);
+const drumMat = mat({ map: drumTex, transparent: true, opacity: 0.94, alphaTest: 0.5, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.4, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide }, CLIP_X);
+const drum = new THREE.Mesh(buildDrum(0), drumMat);
+drum.position.copy(D0); drum.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(DE1, DE2, DN)); drum.renderOrder = 4;
+ear.add(drum); addPart('drum', drum);
+
+// ---------- Ossicles ----------
+const boneLook = { color: '#f3e5c6', roughness: 0.4, clearcoat: 0.55, clearcoatRoughness: 0.28, sheen: 0.35, sheenColor: new THREE.Color('#fffaf0') };
+const malMat = mat({ ...boneLook }, CLIP_X), incMat = mat({ ...boneLook }, CLIP_X), stMat = mat({ ...boneLook }, CLIP_X);
+const pt = (base, a, b) => base.clone().addScaledVector(DE1, a).addScaledVector(DN, b);
+const UMBO = pt(D0, -0.01, -0.042), LPROC = pt(D0, 0.165, -0.014), MNECK = pt(D0, 0.27, -0.09), HM = pt(D0, 0.42, -0.2);
+const HI = HM.clone().add(V3(-0.11, -0.01, -0.05));
+const SH = V3(-0.11, 0.04, -0.01), FP = V3(-0.31, 0.03, -0.01);
+const PIV = HM.clone().add(HI).multiplyScalar(0.5);
+const ossMI = new THREE.Group(), ossST = new THREE.Group(); ossMI.position.copy(PIV); ossST.position.copy(PIV);
+const innerMI = new THREE.Group(), innerST = new THREE.Group(); innerMI.position.copy(PIV).negate(); innerST.position.copy(PIV).negate();
+ossMI.add(innerMI); ossST.add(innerST); ear.add(ossMI, ossST);
+function ossPart(key, geo, m, grp) { const o = new THREE.Mesh(geo, m); grp.add(o); addPart(key, o); return o; }
+{ // malleus
+  ossPart('malleus', vtube(curve([UMBO, pt(D0, 0.08, -0.03), LPROC, MNECK, HM]), t => lerp(0.018, 0.034, t * t), 48, 16), malMat, innerMI);
+  const h = new THREE.SphereGeometry(0.072, 32, 24); h.scale(1, 1.18, 0.92); h.translate(HM.x, HM.y + 0.01, HM.z); ossPart('malleus', h, malMat, innerMI);
+  const lp = new THREE.SphereGeometry(0.022, 16, 12); lp.translate(LPROC.x, LPROC.y, LPROC.z); ossPart('malleus', lp, malMat, innerMI);
+}
+{ // incus
+  const b = new THREE.SphereGeometry(0.066, 32, 24); b.scale(1, 1.2, 0.95); b.translate(HI.x, HI.y, HI.z); ossPart('incus', b, incMat, innerMI);
+  ossPart('incus', vtube(curve([HI, HI.clone().add(V3(-0.03, 0.02, -0.1)), HI.clone().add(V3(-0.05, 0.01, -0.18))]), t => lerp(0.04, 0.014, t), 24, 14), incMat, innerMI);
+  ossPart('incus', vtube(curve([HI, [0.06, 0.27, -0.045], [0.035, 0.15, -0.035], [0.005, 0.07, -0.022], [-0.06, 0.046, -0.014], SH]), t => lerp(0.032, 0.015, t), 56, 14), incMat, innerMI);
+}
+{ // stapes
+  const h = new THREE.SphereGeometry(0.024, 20, 14); h.translate(SH.x, SH.y, SH.z); ossPart('stapes', h, stMat, innerST);
+  for (const sz of [1, -1]) ossPart('stapes', vtube(curve([SH, [-0.15, 0.04, 0.03 * sz - 0.01], [-0.24, 0.036, 0.058 * sz - 0.01], [-0.3, 0.032, 0.056 * sz - 0.01]]), () => 0.011, 32, 10), stMat, innerST);
+  const f = new THREE.SphereGeometry(1, 32, 16); f.scale(0.014, 0.036, 0.076); f.translate(FP.x, FP.y, FP.z); ossPart('stapes', f, stMat, innerST);
+}
+// Otosclerotic bone around the footplate
+const otoMat = mat({ color: '#f0dfae', roughness: 0.75, clearcoat: 0.1 }, CLIP_X);
+const oto = new THREE.Mesh(lumpy(new THREE.TorusGeometry(1, 0.34, 18, 56), 0.07, 5), otoMat);
+oto.position.copy(FP); oto.rotation.y = Math.PI / 2; oto.visible = false; ear.add(oto);
+
+// ---------- Middle ear cavity, fluid, Eustachian tube ----------
+const CM = V3(0.0, 0.1, -0.02), CRAD = V3(0.33, 0.52, 0.27);
+const cavityMat = mat({ color: '#ff8a9a', transparent: true, opacity: 0.24, roughness: 0.35, clearcoat: 0.6, depthWrite: false, side: THREE.DoubleSide });
+const cavity = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), cavityMat); cavity.position.copy(CM); cavity.scale.copy(CRAD); cavity.renderOrder = 3;
+ear.add(cavity); addPart('cavity', cavity, 'cavity');
+const fluidPlane = new THREE.Plane(V3(0, -1, 0), -1);
+const fluidMat = mat({ color: '#e8b04a', transparent: true, opacity: 0.5, roughness: 0.15, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }, [planeX, planeZ, fluidPlane]);
+const fluid = new THREE.Mesh(cavity.geometry, fluidMat); fluid.position.copy(CM); fluid.scale.copy(CRAD).multiplyScalar(0.975); fluid.renderOrder = 2; fluid.visible = false; ear.add(fluid);
+const fluidTop = new THREE.Mesh(new THREE.CircleGeometry(1, 64), mat({ color: '#f3c766', transparent: true, opacity: 0.55, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }));
+fluidTop.rotation.x = -Math.PI / 2; fluidTop.visible = false; fluidTop.renderOrder = 2; ear.add(fluidTop);
+const TUBE_OK = new THREE.Color('#ef8f95'), TUBE_RED = new THREE.Color('#c7303a');
+const tubeMat = mat({ color: TUBE_OK.clone(), roughness: 0.45, sheen: 0.5, sheenColor: new THREE.Color('#ffb0b5'), clearcoat: 0.25, side: THREE.DoubleSide });
+const tubeCurve = curve([[-0.06, -0.33, 0.0], [-0.2, -0.62, 0.03], [-0.38, -0.95, 0.04], [-0.56, -1.32, 0.04]]);
+const tube = new THREE.Mesh(vtube(tubeCurve, t => lerp(0.045, 0.08, t * t), 60, 22), tubeMat); ear.add(tube); addPart('tube', tube);
+
+// ---------- Inner ear ----------
+const VC = V3(-0.43, 0.03, -0.02);
+const shellLook = { color: '#f4ebdf', transparent: true, opacity: 0.42, roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.2, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 };
+const cochMat = mat({ ...shellLook }, NO_CLIP), vestMat = mat({ ...shellLook, opacity: 0.6 }, NO_CLIP), canalsMat = mat({ ...shellLook, opacity: 0.82, depthWrite: true }, NO_CLIP);
+const CC = V3(-0.66, -0.2, 0.16), CA = V3(0.45, -0.25, 0.86).normalize();
+const CE1 = VC.clone().sub(CC); CE1.addScaledVector(CA, -CE1.dot(CA)).normalize();
+const CE2 = new THREE.Vector3().crossVectors(CA, CE1);
+const TURNS = 2.5;
+const spiral = (s, out = new THREE.Vector3()) => { const ph = s * TURNS * TAU, R = 0.3 - 0.235 * s; return out.copy(CC).addScaledVector(CA, 0.3 * s).addScaledVector(CE1, R * Math.cos(ph)).addScaledVector(CE2, R * Math.sin(ph)); };
+const radialDir = (s, out = new THREE.Vector3()) => { const ph = s * TURNS * TAU; return out.set(0, 0, 0).addScaledVector(CE1, Math.cos(ph)).addScaledVector(CE2, Math.sin(ph)); };
+{
+  const pts = [VC.clone().lerp(spiral(0), 0.35)]; for (let i = 0; i <= 70; i++) pts.push(spiral(i / 70));
+  const cc = new THREE.CatmullRomCurve3(pts);
+  const coch = new THREE.Mesh(vtube(cc, t => 0.085 * (1 - 0.5 * t), 280, 28), cochMat); coch.renderOrder = 6; ear.add(coch); addPart('cochlea', coch, 'inner');
+  const ap = new THREE.SphereGeometry(0.0425, 20, 14); const A1 = spiral(1); ap.translate(A1.x, A1.y, A1.z);
+  const apex = new THREE.Mesh(ap, cochMat); apex.renderOrder = 6; ear.add(apex); addPart('cochlea', apex, 'inner');
+}
+// Basilar membrane / organ of Corti ribbon (tonotopic)
+const RB_N = 260, rbBase = [], rbHue = [];
+const rbGeo = new THREE.BufferGeometry();
+const rbPos = new Float32Array((RB_N + 1) * 2 * 3), rbCol = new Float32Array((RB_N + 1) * 2 * 3);
+{
+  const idx = [], p = new THREE.Vector3(), rd = new THREE.Vector3();
+  for (let i = 0; i <= RB_N; i++) {
+    const s = 0.015 + 0.975 * i / RB_N; spiral(s, p); radialDir(s, rd); const w = 0.026 + 0.034 * s;
+    rbBase.push({ s, p: p.clone(), rd: rd.clone(), w });
+    rbHue.push(new THREE.Color().setHSL(lerp(0.74, 0.0, s), 0.9, 0.56));
+    if (i < RB_N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  rbGeo.setAttribute('position', new THREE.BufferAttribute(rbPos, 3)); rbGeo.setAttribute('color', new THREE.BufferAttribute(rbCol, 3)); rbGeo.setIndex(idx);
+}
+const ribbon = new THREE.Mesh(rbGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
+ribbon.frustumCulled = false; ribbon.renderOrder = 5; ear.add(ribbon); addPart('corti', ribbon, 'inner');
+const placeGeo = new THREE.BufferGeometry(); placeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+const placeMat = new THREE.PointsMaterial({ size: 0.2, map: DOT, color: '#ffffff', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false });
+const placeDot = new THREE.Points(placeGeo, placeMat); placeDot.frustumCulled = false; placeDot.renderOrder = 11; ear.add(placeDot); addLayer('sound', placeDot);
+
+// Vestibule
+const vest = new THREE.Mesh(new THREE.SphereGeometry(0.12, 40, 28), vestMat); vest.position.copy(VC); vest.scale.set(1, 0.9, 1.15); vest.renderOrder = 6;
+ear.add(vest); addPart('vestibule', vest, 'inner');
+const hydrops = new THREE.Mesh(new THREE.SphereGeometry(0.07, 32, 20), new THREE.MeshBasicMaterial({ color: '#30d158', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+hydrops.position.copy(VC); hydrops.visible = false; hydrops.renderOrder = 7; ear.add(hydrops);
+
+// Semicircular canals
+const SCC = [
+  { out: V3(0, 1, 0), n: V3(-1, 0, 1) },
+  { out: V3(-0.15, -0.35, -1), n: V3(1, 0, -0.15) },
+  { out: V3(0.55, 0.05, -0.8), n: V3(0, 1, 0.06) },
+];
+let SUP_TOP = null;
+SCC.forEach((c, k) => {
+  const out = c.out.clone().normalize(), n = c.n.clone().sub(out.clone().multiplyScalar(c.n.dot(out))).normalize();
+  const center = VC.clone().addScaledVector(out, 0.27), e1 = out.clone().negate(), e2 = new THREE.Vector3().crossVectors(n, e1).normalize(), R = 0.17;
+  const at = a => center.clone().addScaledVector(e1, R * Math.cos(a * DEG)).addScaledVector(e2, R * Math.sin(a * DEG));
+  const pts = [VC.clone().lerp(at(40), 0.45)]; for (let a = 40; a <= 320; a += 20) pts.push(at(a)); pts.push(VC.clone().lerp(at(320), 0.45));
+  const m = new THREE.Mesh(vtube(new THREE.CatmullRomCurve3(pts), t => 0.028 + 0.03 * Math.exp(-(((t - 0.1) / 0.05) ** 2)), 110, 16), canalsMat);
+  ear.add(m); addPart('canals', m, 'inner');
+  if (k === 0) SUP_TOP = at(180);
+});
+
+// Vestibulocochlear nerve
+const N0 = V3(-0.76, 0.0, -0.06);
+const nerveMat = mat({ color: '#f3d27e', roughness: 0.45, sheen: 0.6, sheenColor: new THREE.Color('#fff1c4'), clearcoat: 0.2 }, NO_CLIP);
+const trunkCurve = curve([N0, [-1.1, 0.06, -0.1], [-1.4, 0.1, -0.16], [-1.72, 0.1, -0.24]]);
+const cochNerveCurve = curve([CC.clone().addScaledVector(CA, -0.02), [-0.72, -0.1, 0.05], N0]);
+for (const [cv, r0, r1] of [[trunkCurve, 0.07, 0.075], [cochNerveCurve, 0.045, 0.065], [curve([VC.clone().add(V3(-0.08, 0.02, -0.03)), [-0.64, 0.03, -0.06], N0]), 0.04, 0.06]]) {
+  const m = new THREE.Mesh(vtube(cv, t => lerp(r0, r1, t), 60, 20), nerveMat); ear.add(m); addPart('nerve', m, 'nerve');
+}
+{ const cap = new THREE.Mesh(new THREE.CircleGeometry(0.075, 32), mat({ color: '#e8c46a', roughness: 0.7, side: THREE.DoubleSide }, NO_CLIP)); const e = trunkCurve.getPoint(1); cap.position.copy(e); cap.lookAt(e.clone().add(trunkCurve.getTangent(1))); ear.add(cap); addPart('nerve', cap, 'nerve'); }
+const nervePath = new THREE.CurvePath(); nervePath.add(cochNerveCurve); nervePath.add(trunkCurve);
+
+// ---------- Temporal bone (frosted block) ----------
+const boneMat = mat({ color: '#efe4d2', transparent: true, opacity: 0.45, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.35, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 });
+const bone = new THREE.Mesh(new RoundedBoxGeometry(2.45, 2.0, 1.55, 6, 0.28), boneMat);
+bone.position.set(-0.18, -0.07, -0.08); bone.renderOrder = 10; ear.add(bone); addPart('bone', bone, 'bone');
+
+// ---------- Hearing aid (behind the ear) ----------
+const aid = new THREE.Group(); aid.visible = false; ear.add(aid);
+{
+  const body = []; for (let a = 96; a <= 170; a += 8) { const ro = rOut(a); body.push(pinnaAt(a, ro - 0.16, -0.3)); }
+  const aidMat = mat({ color: '#c9ced6', roughness: 0.3, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 }, CLIP_X);
+  const bc = new THREE.CatmullRomCurve3(body);
+  aid.add(new THREE.Mesh(vtube(bc, t => 0.06 * (0.75 + 0.25 * Math.sin(Math.PI * t)), 40, 20), aidMat));
+  for (const t of [0, 1]) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), aidMat); s.position.copy(bc.getPoint(t)); aid.add(s); }
+  const top = bc.getPoint(0), rT = rOut(92);
+  const tc = curve([top, pinnaAt(92, rT + 0.08, 0.05), pinnaAt(70, rT * 0.72, 0.32), pinnaAt(45, 0.36, 0.22), pinnaWorld(0, 0, -0.12)]);
+  aid.add(new THREE.Mesh(vtube(tc, () => 0.014, 60, 10), mat({ color: '#e8f2ff', transparent: true, opacity: 0.6, roughness: 0.05, clearcoat: 1, depthWrite: false }, CLIP_X)));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 14), aidMat); dome.position.copy(pinnaWorld(0, 0, -0.12)); dome.scale.set(0.8, 1, 1); aid.add(dome);
+}
+
+// ---------- Sound visualization ----------
+const ringMat = new THREE.MeshBasicMaterial({ color: '#7ff6ff', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+const RINGS = Array.from({ length: 7 }, () => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 8, 96), ringMat.clone()); m.renderOrder = 12; ear.add(m); addLayer('sound', m); return m; });
+const IMP_N = 48;
+const impPos = new Float32Array(IMP_N * 3), impCol = new Float32Array(IMP_N * 3), imps = Array.from({ length: IMP_N }, () => ({ t: 2 }));
+const impGeo = new THREE.BufferGeometry(); impGeo.setAttribute('position', new THREE.BufferAttribute(impPos, 3)); impGeo.setAttribute('color', new THREE.BufferAttribute(impCol, 3));
+const impPts = new THREE.Points(impGeo, new THREE.PointsMaterial({ size: 0.09, map: DOT, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+impPts.frustumCulled = false; impPts.renderOrder = 11; ear.add(impPts); addLayer('sound', impPts);
+
+// Soft contact shadow
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 3.2), new THREE.MeshBasicMaterial({ map: makeShadowTexture(), transparent: true, depthWrite: false, opacity: 0.6 }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, -1.6, -0.05); ear.add(shadow);
+
+const applied = { externa: -1, bulge: -1, red: -1, hole: -1 };
+/* =====================================================================
+   Disease effects (3D)
+   ===================================================================== */
+const FLUID_C = new THREE.Color('#e8b04a'), PUS_C = new THREE.Color('#d9c24a');
+function damageAt(s) {
+  let d = sev.presbycusis * 0.95 * (1 - smooth(0.04, 0.12 + 0.55 * sev.presbycusis, s));
+  d = Math.max(d, sev.nihl * Math.exp(-(((s - 0.334) / (0.035 + 0.11 * sev.nihl)) ** 2)));
+  d = Math.max(d, sev.meniere * 0.8 * smooth(0.5, 0.86, s));
+  return clamp(d, 0, 1);
+}
+function updateDiseaseVisuals(time) {
+  // otitis externa: canal narrows and reddens
+  const ex = sev.externa;
+  if (Math.abs(applied.externa - ex) > 0.006 || (ex === 0 && applied.externa > 0)) { buildCanal(ex); applied.externa = ex; }
+  canalMat.color.lerpColors(CANAL_OK, CANAL_RED, ex * 0.9);
+  // wax plug
+  const w = sev.wax; wax.visible = w > 0.01;
+  if (wax.visible) { const r = canalR(WAX_T) * (0.4 + 0.56 * smooth(0, 1, w)); wax.scale.set(r, r, 0.1 + 0.22 * w); }
+  // otitis media: fluid, red bulging drum, swollen tube
+  const m = sev.media; fluid.visible = fluidTop.visible = m > 0.01;
+  if (fluid.visible) {
+    const level = CM.y - CRAD.y * 0.95 + CRAD.y * 1.6 * smooth(0, 0.85, m); fluidPlane.constant = level;
+    const k = Math.sqrt(Math.max(0, 1 - ((level - CM.y) / (CRAD.y * 0.975)) ** 2));
+    fluidTop.position.set(CM.x, level, CM.z); fluidTop.scale.set(CRAD.x * 0.975 * k + 1e-4, CRAD.z * 0.975 * k + 1e-4, 1);
+    fluidMat.color.lerpColors(FLUID_C, PUS_C, smooth(0.4, 1, m));
+  }
+  tubeMat.color.lerpColors(TUBE_OK, TUBE_RED, m);
+  const bulge = 0.075 * smooth(0.5, 1, m);
+  if (Math.abs(applied.bulge - bulge) > 0.002) { drum.geometry.dispose(); drum.geometry = buildDrum(bulge); applied.bulge = bulge; }
+  const red = smooth(0.25, 1, m), hole = sev.perforation;
+  if (Math.abs(applied.red - red) > 0.01 || Math.abs(applied.hole - hole) > 0.01 || (hole === 0 && applied.hole > 0) || (red === 0 && applied.red > 0)) { drawDrum(red, hole); drumTex.needsUpdate = true; applied.red = red; applied.hole = hole; }
+  // otosclerosis
+  const o = sev.otosclerosis; oto.visible = o > 0.02;
+  if (oto.visible) oto.scale.set(0.082 * (1 + 0.2 * o), 0.045 * (1 + 0.45 * o), 0.012 + 0.05 * o);
+  // Ménière's: hydrops glow + vestibule swelling
+  const mn = sev.meniere; hydrops.visible = mn > 0.01;
+  if (hydrops.visible) { hydrops.scale.setScalar(0.6 + 1.0 * mn); hydrops.material.opacity = 0.35 + 0.25 * mn * (0.6 + 0.4 * Math.sin(time * 3)); }
+  vest.scale.set(1 + 0.15 * mn, 0.9 * (1 + 0.15 * mn), 1.15 * (1 + 0.15 * mn));
+  canalsMat.emissive.setRGB(0.05 * mn, 0.5 * mn, 0.2 * mn).multiplyScalar(hlKey === 'canals' ? 0 : 0.4 + 0.6 * Math.max(0, Math.sin(time * 2.4)));
+  // hearing aid
+  const D = DISEASES[state.disease];
+  aid.visible = !!(D.aid && state.aid && state.mode === 'disease' && state.sel && state.sel.type === 'disease' && !quiz.active);
+}
+
+/* =====================================================================
+   Sound: waves, vibration, traveling wave, nerve impulses
+   ===================================================================== */
+let phase = 0, impAcc = 0;
+const _p = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion(), _X = V3(1, 0, 0), _Z = V3(0, 0, 1);
+function updateSound(dt, time) {
+  const on = state.layers.sound && !quiz.active;
+  const fN = (Math.log2(state.freq) - Math.log2(125)) / 6;
+  phase += dt * TAU * lerp(1.6, 7.5, fN);
+  const cond = (1 - 0.88 * sev.wax) * (1 - 0.45 * sev.externa) * (1 - 0.6 * sev.media) * (1 - 0.5 * sev.perforation);
+  const stAmp = cond * (1 - 0.92 * sev.otosclerosis);
+  const sF = placeOf(state.freq), health = 1 - damageAt(sF);
+  // incoming wavefronts → canal
+  RINGS.forEach((r, i) => {
+    r.visible = on; if (!on) return;
+    const u = (time * 0.3 + i / RINGS.length) % 1;
+    let a = smooth(0, 0.08, u) * (1 - smooth(0.9, 1, u));
+    if (u < 0.5) {
+      const k = u / 0.5; r.position.set(lerp(3.4, CANAL_S.x + 0.28, k), PO.y + 0.02, PO.z); r.quaternion.setFromUnitVectors(_Z, _X);
+      r.scale.setScalar(lerp(0.6, 0.2, smooth(0, 1, k)));
+    } else {
+      const c = (u - 0.5) / 0.5; canalCurve.getPointAt(c, _p); canalCurve.getTangentAt(c, _t);
+      r.position.copy(_p); r.quaternion.setFromUnitVectors(_Z, _t); r.scale.setScalar(canalR(c, sev.externa) * 0.82);
+      if (sev.wax > 0) a *= 1 - 0.92 * sev.wax * smooth(WAX_T - 0.12, WAX_T, c);
+      a *= 1 - 0.5 * sev.externa * c;
+    }
+    r.material.opacity = 0.6 * a;
+  });
+  // eardrum & ossicles
+  const vib = on ? Math.sin(phase) : 0;
+  drum.scale.z = 1 + 0.45 * cond * vib;
+  ossMI.rotation.z = 0.05 * cond * vib;
+  ossST.rotation.z = 0.05 * stAmp * vib;
+  // basilar membrane traveling wave + tonotopic color
+  const v = new THREE.Vector3(), G = new THREE.Color(0.16, 0.16, 0.18), c = new THREE.Color();
+  const hl = hlKey === 'corti' ? 0.35 + 0.35 * Math.sin(time * 4.2) : 0;
+  for (let i = 0; i <= RB_N; i++) {
+    const b = rbBase[i], s = b.s;
+    const env = s <= sF ? 0.12 + 0.88 * Math.pow(s / sF, 3) : Math.exp(-(((s - sF) / 0.045) ** 2));
+    const dmg = damageAt(s), amp = on ? env * stAmp * (1 - 0.85 * dmg) : 0;
+    const disp = 0.03 * amp * Math.sin(phase * 1.0 - s * 38);
+    v.copy(b.p).addScaledVector(CA, disp);
+    rbPos.set([v.x - b.rd.x * b.w / 2, v.y - b.rd.y * b.w / 2, v.z - b.rd.z * b.w / 2, v.x + b.rd.x * b.w / 2, v.y + b.rd.y * b.w / 2, v.z + b.rd.z * b.w / 2], i * 6);
+    c.copy(rbHue[i]).lerp(G, dmg).multiplyScalar(0.55 + 0.25 * (1 - dmg) + 1.3 * amp + hl);
+    rbCol.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
+  }
+  rbGeo.attributes.position.needsUpdate = true; rbGeo.attributes.color.needsUpdate = true;
+  spiral(sF, v); placeGeo.attributes.position.setXYZ(0, v.x, v.y, v.z); placeGeo.attributes.position.needsUpdate = true;
+  placeMat.color.copy(rbHue[Math.round(clamp((sF - 0.015) / 0.975, 0, 1) * RB_N)]); placeMat.opacity = on ? (0.35 + 0.65 * stAmp * health) * (0.75 + 0.25 * Math.sin(phase)) : 0;
+  // nerve impulses
+  impAcc += on ? dt * 16 * stAmp * health : 0;
+  while (impAcc >= 1) { impAcc -= 1; const p = imps.find(q => q.t >= 1); if (p) p.t = 0; }
+  for (let i = 0; i < IMP_N; i++) {
+    const p = imps[i];
+    if (p.t < 1) p.t += dt * 0.55;
+    if (p.t < 1 && on && state.layers.nerve) {
+      nervePath.getPointAt(p.t, _p); impPos.set([_p.x, _p.y, _p.z], i * 3);
+      const a = smooth(0, 0.05, p.t) * (1 - smooth(0.9, 1, p.t)); impCol.set([1 * a, 0.9 * a, 0.55 * a], i * 3);
+    } else impCol.set([0, 0, 0], i * 3);
+  }
+  impGeo.attributes.position.needsUpdate = true; impGeo.attributes.color.needsUpdate = true;
+}
+
+const LABEL_DEFS = [
+  { k: 'pinna', p: pinnaAt(100, rOut(100) - 0.05, 0.05).toArray(), layer: 'outer', left: true },
+  { k: 'canal', p: canalCurve.getPointAt(0.42).add(V3(0, 0.17, 0)).toArray(), layer: 'outer', inside: true },
+  { mid: true, k: 'drum', p: D0.clone().addScaledVector(DE1, -0.2).toArray(), left: true },
+  { minor: true, k: 'malleus', p: HM.clone().add(V3(0.02, 0.08, 0.02)).toArray() },
+  { minor: true, k: 'incus', p: HI.clone().add(V3(-0.04, 0.07, 0)).toArray(), left: true },
+  { minor: true, k: 'stapes', p: SH.clone().lerp(FP, 0.5).add(V3(0, -0.04, 0.05)).toArray(), left: true },
+  { mid: true, k: 'cavity', p: CM.clone().add(V3(0.05, -0.4, 0.12)).toArray(), layer: 'cavity', inside: true },
+  { k: 'tube', p: tubeCurve.getPointAt(0.7).toArray() },
+  { k: 'cochlea', p: spiral(1).add(V3(0, -0.04, 0.04)).toArray(), layer: 'inner' },
+  { minor: true, k: 'corti', p: spiral(0.18).toArray(), layer: 'inner', inside: true, left: true },
+  { minor: true, k: 'vestibule', p: VC.clone().add(V3(-0.02, -0.05, 0.12)).toArray(), layer: 'inner', left: true },
+  { k: 'canals', p: SUP_TOP.toArray(), layer: 'inner' },
+  { mid: true, k: 'nerve', p: trunkCurve.getPointAt(0.82).toArray(), layer: 'nerve' },
+  { k: 'bone', p: [-1.2, 0.82, 0.6], layer: 'bone', whole: true },
+];
+
+/* =====================================================================
+   Audiogram
+   ===================================================================== */
+const AW = 340, AH2 = 250;
+const BANANA_TOP = [22, 18, 18, 20, 24, 30], BANANA_BOT = [48, 56, 58, 55, 48, 40];
+const PHONEMES = [[0, 34, 'z v'], [0.15, 44, 'm d b'], [1, 50, 'n ng'], [1, 32, 'e l u'], [2, 42, 'a o r'], [2.7, 28, 'p h g'], [3.3, 45, 'ch sh'], [3.85, 37, 'k f s th']];
+function drawAudiogram(cv, D, s, aided) {
+  const dpr = 2, g = cv.getContext('2d');
+  if (cv.width !== AW * dpr) { cv.width = AW * dpr; cv.height = AH2 * dpr; }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, AW, AH2);
+  const L = 38, R = 14, T = 16, B = 28, w = AW - L - R, h = AH2 - T - B;
+  const X = i => L + i / 5 * w, Y = db => T + (db + 10) / 130 * h;
+  const font = (sz, wt = 500) => `${wt} ${sz}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Helvetica, Arial, sans-serif`;
+  [[-10, 25, 'rgba(48,209,88,.10)'], [25, 40, 'rgba(255,255,255,.025)'], [40, 55, 'rgba(255,255,255,.05)'], [55, 70, 'rgba(255,255,255,.025)'], [70, 90, 'rgba(255,255,255,.05)'], [90, 120, 'rgba(255,255,255,.025)']]
+    .forEach(([a, b, c]) => { g.fillStyle = c; g.fillRect(L, Y(a), w, Y(b) - Y(a)); });
+  g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+  for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(X(i) + 0.5, T); g.lineTo(X(i) + 0.5, T + h); g.stroke(); }
+  for (let db = 0; db <= 120; db += 20) { g.beginPath(); g.moveTo(L, Y(db) + 0.5); g.lineTo(L + w, Y(db) + 0.5); g.stroke(); }
+  // speech banana
+  g.fillStyle = 'rgba(255,214,10,.12)'; g.beginPath();
+  BANANA_TOP.forEach((d, i) => { const x = X(i), y = Y(d); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  for (let i = 5; i >= 0; i--) g.lineTo(X(i), Y(BANANA_BOT[i])); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,214,10,.6)'; g.font = font(9.5, 600); g.textAlign = 'center'; g.textBaseline = 'middle';
+  PHONEMES.forEach(([fi, db, t]) => g.fillText(t, X(fi) + (fi === 0 ? 12 : 0), Y(db)));
+  // axes
+  g.fillStyle = 'rgba(235,235,245,.5)'; g.font = font(10);
+  ['250', '500', '1k', '2k', '4k', '8k'].forEach((t, i) => g.fillText(t, X(i), T + h + 12));
+  g.textAlign = 'right'; for (let db = 0; db <= 120; db += 20) g.fillText(db, L - 6, Y(db));
+  g.save(); g.translate(10, T + h / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('dB HL  (louder ↓)', 0, 0); g.restore();
+  g.textAlign = 'right'; g.fillStyle = 'rgba(235,235,245,.32)'; g.font = font(9, 600);
+  [[7, 'NORMAL'], [32, 'MILD'], [47, 'MODERATE'], [80, 'SEVERE'], [105, 'PROFOUND']].forEach(([d, t]) => g.fillText(t, L + w - 4, Y(d)));
+  const line = (vals, color, dash, marker) => {
+    g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash); g.beginPath(); vals.forEach((d, i) => i ? g.lineTo(X(i), Y(d)) : g.moveTo(X(i), Y(d))); g.stroke(); g.setLineDash([]);
+    vals.forEach((d, i) => { g.lineWidth = 2; g.strokeStyle = color; g.fillStyle = '#0d0f13'; g.beginPath(); if (marker === 'o') { g.arc(X(i), Y(d), 4.5, 0, TAU); g.fill(); g.stroke(); } else { g.fillStyle = color; g.font = font(10, 800); g.textAlign = 'center'; g.fillText(marker, X(i), Y(d)); } });
+  };
+  line(NORMAL, 'rgba(48,209,88,.85)', [4, 4], 'o');
+  const t = thresholds(D, s, false); line(t, D.c, [], 'o');
+  if (aided) line(thresholds(D, s, true), '#ffffff', [5, 4], 'A');
+  g.fillStyle = 'rgba(235,235,245,.5)'; g.font = font(10); g.textAlign = 'left'; g.fillText('Hz', L + w - 4, T + h + 12 > AH2 ? AH2 - 4 : T + h + 22);
+  return t;
+}
+
+/* =====================================================================
+   Listening simulator (Web Audio)
+   ===================================================================== */
+const MIX = [
+  { k: 'bird', name: 'Birdsong', band: '4–6 kHz', bi: [4, 5], level: 45 },
+  { k: 'hiss', name: '“s” sounds', band: '5–8 kHz', bi: [4, 5], level: 38 },
+  { k: 'mel', name: 'Melody', band: '300–900 Hz', bi: [1, 2], level: 55 },
+  { k: 'drum', name: 'Drum', band: '60–200 Hz', bi: [0, 0], level: 60 },
+];
+const au = { ctx: null, playing: false, listen: 'd', timer: null, eq: [], master: null, input: null, tin: null, roar: null, noise: null, next: {} };
+function audioInit() {
+  if (au.ctx) return true;
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+  const ctx = au.ctx = new AC();
+  au.master = ctx.createGain(); au.master.gain.value = 0; au.master.connect(ctx.destination);
+  au.input = ctx.createGain(); let node = au.input;
+  au.eq = AF.map((f, i) => { const b = ctx.createBiquadFilter(); b.type = i === 0 ? 'lowshelf' : i === 5 ? 'highshelf' : 'peaking'; b.frequency.value = i === 0 ? 350 : i === 5 ? 5800 : f; b.Q.value = 1.0; b.gain.value = 0; node.connect(b); node = b; return b; });
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; node.connect(comp); comp.connect(au.master);
+  const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; au.noise = nb;
+  au.tin = ctx.createGain(); au.tin.gain.value = 0; const o = ctx.createOscillator(); o.frequency.value = 4100; o.connect(au.tin); au.tin.connect(au.master); o.start();
+  au.roar = ctx.createGain(); au.roar.gain.value = 0; const ns = ctx.createBufferSource(); ns.buffer = nb; ns.loop = true; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; ns.connect(lp); lp.connect(au.roar); au.roar.connect(au.master); ns.start();
+  return true;
+}
+function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
+const SCALE = [392, 440, 523.25, 587.33, 659.25, 783.99, 523.25, 440];
+function schedule() {
+  const ctx = au.ctx, now = ctx.currentTime, ahead = now + 0.35, n = au.next;
+  while (n.mel < ahead) {
+    const t = n.mel, f = SCALE[n.mi++ % SCALE.length] * (n.mi % 16 < 8 ? 1 : 0.75), g = ctx.createGain(); env(g, t, 0.01, 0.22, 0.5); g.connect(au.input);
+    for (const [m, type, gg] of [[1, 'triangle', 1], [2, 'sine', 0.3]]) { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.value = f * m; og.gain.value = gg; o.connect(og); og.connect(g); o.start(t); o.stop(t + 0.6); }
+    n.mel += 0.38;
+  }
+  while (n.drum < ahead) {
+    const t = n.drum, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.22); env(g, t, 0.005, 0.7, 0.32); o.connect(g); g.connect(au.input); o.start(t); o.stop(t + 0.4);
+    n.drum += 0.76;
+  }
+  while (n.bird < ahead) {
+    const t0 = n.bird, cnt = 2 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < cnt; k++) { const t = t0 + k * 0.15, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(4300, t); o.frequency.linearRampToValueAtTime(6200, t + 0.05); o.frequency.linearRampToValueAtTime(4700, t + 0.11); env(g, t, 0.01, 0.09, 0.11); o.connect(g); g.connect(au.input); o.start(t); o.stop(t + 0.15); }
+    n.bird += 1.1 + Math.random() * 1.2;
+  }
+  while (n.hiss < ahead) {
+    const t = n.hiss, src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = au.noise; bp.type = 'bandpass'; bp.frequency.value = 6500; bp.Q.value = 1.3; env(g, t, 0.03, 0.3, 0.14); src.connect(bp); bp.connect(g); g.connect(au.input); src.start(t, Math.random()); src.stop(t + 0.2);
+    n.hiss += 1.52;
+  }
+}
+function audioParams() {
+  if (!au.ctx || !vision) return;
+  const D = DISEASES[vision.d], dis = au.listen === 'd' && state.mode === 'disease';
+  const t = thresholds(D, state.severity, D.aid && state.aid), now = au.ctx.currentTime;
+  au.eq.forEach((b, i) => b.gain.setTargetAtTime(dis ? -clamp(t[i] - NORMAL[i], 0, 40) : 0, now, 0.05));
+  const tinOn = dis && !(D.aid && state.aid);
+  au.tin.gain.setTargetAtTime(tinOn && vision.d === 'nihl' ? 0.012 * state.severity : 0, now, 0.1);
+  au.roar.gain.setTargetAtTime(tinOn && vision.d === 'meniere' ? 0.05 * state.severity : 0, now, 0.1);
+}
+function audioPlay(on) {
+  if (on && !audioInit()) { toast('Audio is not supported in this browser', 'bad'); return; }
+  if (!au.ctx) return;
+  au.playing = on;
+  if (on) {
+    au.ctx.resume(); const t = au.ctx.currentTime + 0.05; au.next = { mel: t, mi: 0, drum: t, bird: t + 0.4, hiss: t + 0.9 };
+    audioParams(); au.master.gain.setTargetAtTime(0.5, au.ctx.currentTime, 0.05);
+    clearInterval(au.timer); au.timer = setInterval(schedule, 90); schedule();
+  } else { clearInterval(au.timer); au.master.gain.setTargetAtTime(0, au.ctx.currentTime, 0.04); }
+  const b = $('#playBtn'); if (b) { b.innerHTML = on ? ICONS.pause : ICONS.play; b.setAttribute('aria-label', on ? 'Pause' : 'Play'); }
+}
+
+/* ---------- Which layers to reveal when a part / condition opens ---------- */
+const PART_LAYERS = { pinna: ['outer'], canal: ['outer'], cavity: ['cavity'], cochlea: ['inner'], corti: ['inner'], vestibule: ['inner'], canals: ['inner'], nerve: ['nerve'], bone: ['bone'] };
+for (const k in PART_LAYERS) PARTS[k].layers = PART_LAYERS[k];
+for (const k in DISEASES) DISEASES[k].layers = [...(['presbycusis', 'nihl', 'meniere', 'otosclerosis'].includes(k) ? ['inner'] : k === 'media' ? ['cavity'] : ['wax', 'externa'].includes(k) ? ['outer'] : []), 'sound'];
+
+/* ---------- Condition page: audiogram + listening simulator ---------- */
+let vision = null; // { d, cv }
+let agDirty = false;
+function renderHearing() {
+  if (!vision) return;
+  const D = DISEASES[vision.d], s = state.mode === 'disease' ? state.severity : 0;
+  const t = drawAudiogram(vision.cv, D, s, D.aid && state.aid && state.mode === 'disease');
+  const use = D.aid && state.aid && state.mode === 'disease' ? thresholds(D, s, true) : t;
+  const p = ptaOf(use);
+  $('#ptaNum').innerHTML = `${Math.round(p)}<small>dB HL ${D.aid && state.aid && state.mode === 'disease' ? 'aided' : 'average'}</small>`;
+  $('#ptaDeg').textContent = degreeOf(p);
+  $('#mix').innerHTML = MIX.map(m => {
+    const thr = Math.max(use[m.bi[0]], use[m.bi[1]]), margin = m.level - thr;
+    const st = margin > 18 ? ['', 'Clear'] : margin > 0 ? ['faint', 'Faint'] : ['lost', 'Missed'];
+    return `<div><b>${m.name}<em class="${st[0]}">${st[1]}</em></b><span>${m.band}</span></div>`;
+  }).join('');
+}
+function diseaseExtras(D, key) {
+  state.aid = false;
+  return `
+      ${D.aid ? `<div class="sec"><div class="box"><div class="tog" style="padding:0"><span class="sw-dot" style="--c:${D.c}"></span><label class="name" for="aidSw"><b>Hearing aid</b><br><span style="font-size:13px;color:var(--text2)">Behind-the-ear device boosts the lost pitches</span></label><span class="switch"><input type="checkbox" id="aidSw"><span></span></span></div></div></div>` : ''}
+      <div class="sec"><h3>Hearing test · Audiogram</h3><div class="box">
+        <div class="pta"><b id="ptaNum">–<small>dB HL</small></b><span id="ptaDeg"></span></div>
+        <canvas class="audiogram" id="agCv" width="${AW * 2}" height="${AH2 * 2}" aria-label="Audiogram"></canvas>
+        <div class="legend"><span><i class="dash" style="--lc:#30d158"></i>Healthy ear</span><span><i style="--lc:${D.c}"></i>${D.short || D.name}</span>${D.aid ? '<span id="lgAid" class="hidden"><i class="dash" style="--lc:#fff"></i>With hearing aid</span>' : ''}<span><i style="--lc:rgba(255,214,10,.5);height:8px"></i>Speech sounds</span></div>
+        <div class="callout">${ICONS.info}<span>Each point is the quietest sound heard at that pitch. Anything <b>above</b> the line is too quiet to hear — including parts of the yellow speech “banana”. ${D.kind} loss.</span></div>
+      </div></div>
+      <div class="sec"><h3>How the patient hears</h3><div class="box">
+        <div class="listen">
+          <button class="play" id="playBtn" aria-label="Play">${ICONS.play}</button>
+          <div class="seg" id="lisSeg"><div class="seg-thumb"></div><button data-v="h">Healthy</button><button data-v="d" class="on">${D.short || D.name}</button></div>
+        </div>
+        <div class="mix" id="mix"></div>
+        <p class="v-cap">${D.lnote} Press play, then switch between the two to compare. Headphones recommended; keep the volume comfortable.</p>
+      </div></div>`;
+}
+function diseaseMount(D, key) {
+  vision = { d: key, cv: $('#agCv') };
+  au.listen = 'd';
+  const as = $('#aidSw'); if (as) as.addEventListener('change', () => { state.aid = as.checked; if (as.checked && state.mode !== 'disease') setMode('disease'); $('#lgAid').classList.toggle('hidden', !as.checked); agDirty = true; audioParams(); updateHUD(); });
+  $('#playBtn').addEventListener('click', () => audioPlay(!au.playing));
+  const ls = $('#lisSeg'); ls.style.setProperty('--c', D.c); ls.classList.add('dis');
+  segInit(ls, v => { au.listen = v; ls.classList.toggle('dis', v === 'd'); audioParams(); if (!au.playing) audioPlay(true); });
+}
+function diseaseSync() { agDirty = true; audioParams(); }
+function diseaseLeave() { if (au.playing) audioPlay(false); vision = null; }
+function hudMetric(D) {
+  const aided = D.aid && state.aid, p = Math.round(ptaOf(thresholds(D, state.severity, aided)));
+  return `<span class="iop ${p > 40 ? 'high' : p > 25 ? 'warn' : ''}">${p} dB HL${aided ? ' · aided' : ''}</span>`;
+}
+
+/* ---------- Kit hooks ---------- */
+function labelHidden(l, pos) {
+  if (l.k !== 'pinna' && !['cochlea', 'corti', 'vestibule', 'canals', 'nerve'].includes(l.k) && pos.x > clipCur.x + 0.02) return true;
+  if (l.k === 'pinna' && clipCur.x < 1) return true;
+  return false;
+}
+function onLayer(k, on) { if (k === 'nerve' && !on) impPts.visible = false; }
+function organHighlight() {}
+function organInit() {
+  const pitchRange = $('#pitchRange');
+  const syncPitch = () => { pitchRange.style.setProperty('--p', pitchRange.value + '%'); state.freq = 125 * Math.pow(2, 6 * pitchRange.value / 100); $('#pitchVal').textContent = fmtHz(state.freq); };
+  pitchRange.addEventListener('input', () => { syncPitch(); if (!state.layers.sound) setLayer('sound', true); });
+  syncPitch();
+}
+function organFrame(dt, time) {
+  boneMat.opacity = lerp(0.13, 0.5, smooth(0.3, 2.6, clipCur.z));
+  updateDiseaseVisuals(time);
+  updateSound(dt, time);
+  if (vision && agDirty) { agDirty = false; renderHearing(); }
+}
+
+/* ===================== Atlas kit · UI & app loop ===================== */
+/* ---------------------------------------------------------------------
+   State
+   --------------------------------------------------------------------- */
+const state = Object.assign({
+  mode: 'normal', disease: CONFIG.defaultDisease || Object.keys(DISEASES)[0], severity: 0.75, cut: 'none', labels: true, rotate: false,
+  sel: null, tab: 'anatomy', layers: Object.fromEntries(LAYERS.map(l => [l[0], l[3]])),
+}, CONFIG.state || {});
+/* sev[d] eases toward the chosen severity of the active condition (0 for the rest) */
+const sev = Object.fromEntries(Object.keys(DISEASES).map(k => [k, 0]));
+const stageOf = (D, v) => D.stages[Math.min(D.stages.length - 1, Math.floor(v * D.stages.length * 0.9999))];
+
+/* ---------------------------------------------------------------------
+   Highlighting
+   --------------------------------------------------------------------- */
+const HL_COLOR = new THREE.Color('#0a84ff');
+const flash = { key: null, color: new THREE.Color(), until: 0 };
+let hlKey = null;
+function matsOf(key) { return (partMeshes[key] || []).map(m => m.material).filter((m, i, a) => m && 'emissive' in m && a.indexOf(m) === i); }
+const baseEmissive = new Map();
+function restoreEmissive() { baseEmissive.forEach((v, m) => { m.emissive.copy(v.c); m.emissiveIntensity = v.i; }); baseEmissive.clear(); }
+function updateHighlight(time) {
+  restoreEmissive();
+  const now = performance.now();
+  const key = flash.until > now ? flash.key : hlKey;
+  const col = flash.until > now ? flash.color : HL_COLOR;
+  const amt = 0.22 + 0.28 * (0.5 + 0.5 * Math.sin(time * 4.2));
+  organHighlight(key, col, amt);
+  if (!key) return;
+  for (const m of matsOf(key)) { baseEmissive.set(m, { c: m.emissive.clone(), i: m.emissiveIntensity }); m.emissive.copy(col); m.emissiveIntensity = amt; }
+}
+
+/* ---------------------------------------------------------------------
+   Camera: fly-to, cutaway, layout offset
+   --------------------------------------------------------------------- */
+const fly = { active: false, t: 0, dur: 1, p0: new THREE.Vector3(), p1: new THREE.Vector3(), t0: new THREE.Vector3(), t1: new THREE.Vector3() };
+const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function flyTo(name, dur = 1.15) {
+  const v = VIEWS[name]; if (!v) return;
+  fly.p0.copy(camera.position); fly.t0.copy(controls.target);
+  fly.t1.fromArray(v.t); fly.p1.fromArray(v.p).sub(fly.t1).multiplyScalar(isMobile() ? 0.98 : 1.14).add(fly.t1);
+  fly.t = 0; fly.dur = reduceMotion ? 0.01 : dur; fly.active = true;
+}
+controls.addEventListener('start', () => { fly.active = false; if (state.rotate) setRotate(false); });
+function setCut(c) { if (!c || !CUTS[c]) return; state.cut = c; setSeg($('#cutSeg'), c); }
+const cutTarget = c => { const t = CUTS[c] || {}; return { x: t.x ?? 3, y: t.y ?? 3, z: t.z ?? 3 }; };
+const cutActive = () => Math.min(clipCur.y, clipCur.z) < 1 || clipCur.x < 1;
+const layout = { ox: 0, oy: 0, fov: 32 };
+let sheetPx = 0;
+function layoutTarget() {
+  const W = innerWidth, H = innerHeight;
+  let ox = 0, oy = 0, visW = W, visH = H - 70;
+  if (isMobile()) { oy = (sheetPx - 58) / 2; visH = H - sheetPx - 120; }
+  else if (!document.body.classList.contains('panel-hidden')) { const pw = $('#panel').offsetWidth + 16; ox = pw / 2; visW = W - pw; }
+  const t1 = Math.tan(23 * DEG) * H / Math.max(visW, 220);
+  const t2 = Math.tan(18.5 * DEG) * H / Math.max(visH, 180);
+  const fov = 2 * Math.atan(Math.max(t1, t2, Math.tan(15 * DEG))) / DEG;
+  return { ox, oy, fov: Math.min(fov, 95) };
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
+  if (isMobile()) { if (!sheetPx) setSheet('h', false); else setSheet(sheetState, false); }
+}
+addEventListener('resize', resize);
+
+/* ---------------------------------------------------------------------
+   Labels. LABEL_DEFS: { k, p:[x,y,z], pCut?, layer?, inside?, whole?,
+   minor?, mid?, left? } — pCut is used while a cutaway is active.
+   --------------------------------------------------------------------- */
+const LABELS = LABEL_DEFS.map(l => {
+  const el = document.createElement('div');
+  el.className = 'lbl' + (l.left ? ' left' : ''); el.innerHTML = `<i></i><b></b><span>${PARTS[l.k].name}</span>`;
+  el.addEventListener('click', e => { e.stopPropagation(); if (quiz.active) return; openPart(l.k, { fly: false }); });
+  $('#labels').appendChild(el);
+  return { ...l, el, pos: V3(...l.p), posCut: l.pCut ? V3(...l.pCut) : null, vis: false };
+});
+const _v = new THREE.Vector3();
+function updateLabels() {
+  const W = innerWidth, H = innerHeight;
+  const cut = cutActive();
+  const show = state.labels && !quiz.active && !introRunning;
+  const camDist = camera.position.distanceTo(controls.target) * Math.tan(layout.fov * DEG / 2) / Math.tan(16 * DEG);
+  for (const l of LABELS) {
+    let vis = show;
+    const pos = cut && l.posCut ? l.posCut : l.pos;
+    if (vis && l.layer && !state.layers[l.layer]) vis = false;
+    if (vis && l.inside && !cut) vis = false;
+    if (vis && l.whole && cut) vis = false;
+    if (vis && (l.minor || (l.mid && isMobile())) && camDist > (CONFIG.minorDist || 4.4) && hlKey !== l.k) vis = false;
+    if (vis && labelHidden(l, pos)) vis = false;
+    if (vis) {
+      _v.copy(pos).project(camera);
+      if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) vis = false;
+      const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
+      l.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)${l.left ? ' translateX(-100%)' : ''}`;
+    }
+    if (vis !== l.vis) { l.vis = vis; l.el.classList.toggle('vis', vis); l.el.classList.toggle('off', !vis); }
+    l.el.classList.toggle('sel', hlKey === l.k);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Picking
+   --------------------------------------------------------------------- */
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const GLASS = new Set(CONFIG.glass || []);
+function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3); }
+function partOfHit(h) { const u = h.object.userData; return u.partAt ? u.partAt(h.object.worldToLocal(h.point.clone()), h) : u.part; }
+function pick(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  raycaster.params.Points = { threshold: 0.02 };
+  const hits = raycaster.intersectObjects(pickables, false).filter(h => isShown(h.object) && !clippedAway(h));
+  if (!hits.length) return null;
+  const hit = hits.find(h => !GLASS.has(partOfHit(h))) || hits[0];
+  return partOfHit(hit);
+}
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; closeLayers(); });
+canvas.addEventListener('pointerup', e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dtm = performance.now() - down.t; down = null;
+  if (moved > 7 || dtm > 600) return;
+  const k = pick(e.clientX, e.clientY);
+  if (quiz.active) { if (k) quizAnswer(k); return; }
+  if (k) openPart(k, { fly: false });
+});
+let hoverQueued = null;
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') hoverQueued = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerleave', () => { hoverQueued = null; $('#tip').classList.remove('show'); canvas.style.cursor = ''; });
+function processHover() {
+  if (!hoverQueued) return;
+  const { x, y } = hoverQueued; hoverQueued = null;
+  if (down && (Math.abs(down.x - x) > 3)) { $('#tip').classList.remove('show'); return; }
+  const k = pick(x, y), tip = $('#tip');
+  if (k && !quiz.active) { tip.textContent = PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
+  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : 'grab'; }
+}
+
+/* ---------------------------------------------------------------------
+   UI — segmented controls, lists, detail pages
+   --------------------------------------------------------------------- */
+function setSeg(el, v) {
+  const btns = $$('button', el); const i = Math.max(0, btns.findIndex(b => b.dataset.v === v));
+  el.style.setProperty('--n', btns.length); el.style.setProperty('--i', i);
+  btns.forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); });
+}
+function segInit(el, cb) { setSeg(el, $('button.on', el)?.dataset.v || $('button', el).dataset.v); $$('button', el).forEach(b => b.addEventListener('click', () => { setSeg(el, b.dataset.v); cb(b.dataset.v); })); }
+segInit($('#modeSeg'), v => setMode(v));
+segInit($('#tabSeg'), v => setTab(v));
+segInit($('#cutSeg'), v => setCut(v));
+
+function setTab(t) {
+  state.tab = t; setSeg($('#tabSeg'), t);
+  ['anatomy', 'conditions', 'quiz'].forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
+  if (t === 'quiz' && !quiz.active) renderQuiz();
+}
+function setMode(m) {
+  state.mode = m; setSeg($('#modeSeg'), m);
+  $('#modeSeg').classList.toggle('disease', m === 'disease');
+  if (m === 'disease' && !(state.sel && state.sel.type === 'disease')) openDisease(state.disease);
+  updateHUD(); refreshDiseaseDetail();
+}
+function renderAnatomyList(q = '') {
+  q = q.trim().toLowerCase(); let html = '';
+  for (const [title, keys] of GROUPS) {
+    const ks = keys.filter(k => !q || (PARTS[k].name + ' ' + PARTS[k].tag + ' ' + PARTS[k].group).toLowerCase().includes(q));
+    if (!ks.length) continue;
+    html += `<div class="group-title">${title}</div><div class="list">` + ks.map(k => `<button class="row" data-part="${k}"><span class="row-ico" style="--c:${PARTS[k].c}"></span><span class="row-text"><span class="row-title">${PARTS[k].name}</span><span class="row-sub">${esc(PARTS[k].tag)}</span></span>${ICONS.chev}</button>`).join('') + '</div>';
+  }
+  $('#anatomyList').innerHTML = html || '<div class="empty">No matching structures</div>';
+  $$('#anatomyList .row').forEach(b => b.addEventListener('click', () => openPart(b.dataset.part)));
+}
+$('#search').addEventListener('input', e => renderAnatomyList(e.target.value));
+function renderConditionList() {
+  const card = k => { const d = DISEASES[k]; return `<button class="card" data-d="${k}" style="--c:${d.c}"><span class="card-ico">${ICONS.d[k] || ''}</span><span><h4>${d.name}</h4><p>${d.tag}</p><span class="tag">Affects: ${d.where}</span></span></button>`; };
+  $('#conditionList').innerHTML = CONFIG.conditionGroups.map(([t, keys]) => `<div class="group-title">${t}</div>` + keys.map(card).join('')).join('');
+  $$('#conditionList .card').forEach(b => b.addEventListener('click', () => openDisease(b.dataset.d)));
+}
+const pages = $('#pages');
+function push() { pages.classList.add('pushed'); $('#detailBody').scrollTop = 0; $('#detailHead').classList.remove('scrolled'); if (isMobile() && sheetState === 'c') setSheet('h'); }
+function pop() { pages.classList.remove('pushed'); state.sel = null; hlKey = null; markActive(); leaveDisease(); }
+$('#backBtn').addEventListener('click', pop);
+$('#detailBody').addEventListener('scroll', e => $('#detailHead').classList.toggle('scrolled', e.target.scrollTop > 60));
+function markActive() {
+  $$('#anatomyList .row').forEach(r => r.classList.toggle('active', state.sel?.type === 'part' && r.dataset.part === state.sel.key));
+  $$('#conditionList .card').forEach(r => r.classList.toggle('active', state.sel?.type === 'disease' && r.dataset.d === state.sel.key));
+}
+function factsHTML(f) { return `<div class="facts">${f.map(([v, l]) => `<div class="fact"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`; }
+let inDisease = false;
+function leaveDisease() { if (inDisease) { inDisease = false; diseaseLeave(); } }
+
+function openPart(key, { fly = true } = {}) {
+  const P = PARTS[key]; if (!P) return;
+  leaveDisease();
+  state.sel = { type: 'part', key }; hlKey = key;
+  (P.layers || []).forEach(l => setLayer(l, true));
+  if (fly) { setCut(P.cut || 'none'); flyTo(P.view); }
+  else if (P.cut && state.cut === 'none') setCut(P.cut);
+  const rel = P.related ? DISEASES[P.related] : null;
+  $('#headTitle').textContent = P.name;
+  $('#detailBody').innerHTML = `
+    <div style="--c:${P.c}">
+      <div class="eyebrow">${P.group}</div>
+      <h2 class="d-title">${P.name}</h2>
+      <p class="lede">${P.tag}</p>
+      <div class="sec"><p>${P.about}</p></div>
+      <div class="sec">${factsHTML(P.facts)}</div>
+      <div class="sec"><h3>Function</h3><div class="box"><p>${P.fn}</p></div></div>
+      <div class="sec"><h3>Clinical relevance</h3><div class="box"><p>${P.clin}</p></div></div>
+      <div class="sec compare-row"><button class="btn ghost" id="focusBtn">${ICONS.target} Focus view</button></div>
+      ${rel ? `<div class="sec"><h3>Related condition</h3><button class="card" id="relBtn" style="--c:${rel.c};margin-top:0"><span class="card-ico">${ICONS.d[P.related] || ''}</span><span><h4>${rel.name}</h4><p>${rel.tag}</p><span class="tag">Explore in 3D →</span></span></button></div>` : ''}
+    </div>`;
+  $('#focusBtn').addEventListener('click', () => { setCut(P.cut || 'none'); flyTo(P.view); });
+  if (rel) $('#relBtn').addEventListener('click', () => openDisease(P.related));
+  push(); markActive();
+}
+
+function openDisease(key) {
+  const D = DISEASES[key]; if (!D) return;
+  leaveDisease();
+  state.disease = key; state.sel = { type: 'disease', key }; hlKey = null;
+  if (state.mode !== 'disease') { state.mode = 'disease'; setSeg($('#modeSeg'), 'disease'); $('#modeSeg').classList.add('disease'); }
+  (D.layers || []).forEach(l => setLayer(l, true));
+  setCut(D.cut); flyTo(D.view);
+  $('#headTitle').textContent = D.name;
+  const pct = Math.round(state.severity * 100);
+  const extras = diseaseExtras(D, key);
+  $('#detailBody').innerHTML = `
+    <div style="--c:${D.c}">
+      <div class="eyebrow">Condition · ${D.where}</div>
+      <h2 class="d-title">${D.name}</h2>
+      <p class="lede">${D.tag}</p>
+      <div class="sec compare-row" id="nd">
+        <button class="btn ${state.mode === 'normal' ? '' : 'ghost'}" data-m="normal" style="${state.mode === 'normal' ? 'background:#3a3a3c' : ''}">Normal</button>
+        <button class="btn ${state.mode === 'disease' ? 'tinted' : 'ghost'}" data-m="disease">Diseased</button>
+      </div>
+      <div class="sec"><div class="box">
+        <div class="sev-head"><span class="sev-stage" id="sevStage"></span><span class="sev-val" id="sevVal"></span></div>
+        <input type="range" id="sevRange" min="0" max="100" value="${pct}" aria-label="Severity" style="--c2:${D.c}">
+        <div class="sev-ticks">${D.stages.map(s => `<span>${s}</span>`).join('')}</div>
+      </div></div>
+      ${extras}
+      <div class="sec"><p>${D.overview}</p></div>
+      <div class="sec"><h3>What changes in the model</h3><div class="box"><ul class="checks">${D.model.map(m => `<li><i>${ICONS.check}</i><span>${m}</span></li>`).join('')}</ul></div></div>
+      <div class="sec"><h3>Symptoms</h3><div class="chips">${D.symptoms.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
+      <div class="sec"><h3>Risk factors</h3><div class="chips">${D.risks.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
+      <div class="sec"><h3>Treatment</h3><div class="box"><p>${D.treatment}</p></div></div>
+      <div class="sec">${factsHTML(D.facts)}</div>
+      <div class="sec"><button class="btn tinted" id="partBtn">${ICONS.target} Learn about the ${PARTS[D.part].name.toLowerCase()}</button></div>
+    </div>`;
+  inDisease = true;
+  const range = $('#sevRange');
+  const sync = () => {
+    const v = range.value / 100; state.severity = v;
+    range.style.setProperty('--p', range.value + '%');
+    $('#sevStage').textContent = stageOf(D, v);
+    $('#sevVal').textContent = range.value + '%';
+    updateHUD(); diseaseSync();
+  };
+  range.addEventListener('input', () => { if (state.mode !== 'disease') setMode('disease'); sync(); });
+  $$('#nd .btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  $('#partBtn').addEventListener('click', () => openPart(D.part));
+  diseaseMount(D, key);
+  sync();
+  push(); markActive(); updateHUD();
+}
+function refreshDiseaseDetail() {
+  const nd = $('#nd'); if (!nd || !(state.sel && state.sel.type === 'disease')) return;
+  const [bn, bd] = $$('.btn', nd);
+  bn.className = 'btn ' + (state.mode === 'normal' ? '' : 'ghost'); bn.style.background = state.mode === 'normal' ? '#3a3a3c' : '';
+  bd.className = 'btn ' + (state.mode === 'disease' ? 'tinted' : 'ghost');
+  diseaseSync();
+}
+
+/* HUD */
+function updateHUD() {
+  const hud = $('#hud');
+  if (quiz.active) {
+    hud.style.setProperty('--c', '#bf5af2');
+    hud.innerHTML = `<span class="dot"></span><span>Find the <b>${PARTS[quiz.order[quiz.q]]?.name || ''}</b></span><span class="sub">${Math.min(quiz.q + 1, quiz.order.length)}/${quiz.order.length}</span>`;
+    hud.classList.add('show'); return;
+  }
+  if (state.mode !== 'disease') { hud.classList.remove('show'); return; }
+  const D = DISEASES[state.disease];
+  hud.style.setProperty('--c', D.c);
+  hud.innerHTML = `<span class="dot"></span><span>${D.short || D.name}</span><span class="sub">${stageOf(D, state.severity)}</span>${hudMetric(D)}`;
+  hud.classList.add('show');
+}
+
+/* Layers */
+function setLayer(k, on) {
+  state.layers[k] = on;
+  (layerObjs[k] || []).forEach(o => o.visible = on);
+  onLayer(k, on);
+  const cb = $(`#layer-${k}`); if (cb) cb.checked = on;
+}
+$('#layerList').innerHTML = LAYERS.map(([k, n, c]) => `<div class="tog"><span class="sw-dot" style="--c:${c}"></span><label class="name" for="layer-${k}">${n}</label><span class="switch"><input type="checkbox" id="layer-${k}"><span></span></span></div>`).join('');
+function closeLayers() { $('#layers').classList.remove('open'); $('#layersBtn').classList.remove('on'); $('#layersBtn').setAttribute('aria-expanded', 'false'); }
+$('#layersBtn').addEventListener('click', e => { e.stopPropagation(); const o = !$('#layers').classList.contains('open'); $('#layers').classList.toggle('open', o); $('#layersBtn').classList.toggle('on', o); $('#layersBtn').setAttribute('aria-expanded', o); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#layers') && !e.target.closest('#layersBtn')) closeLayers(); });
+
+/* Dock buttons */
+function setLabels(on) { state.labels = on; $('#labelsBtn').classList.toggle('on', on); $('#labelsBtn').setAttribute('aria-pressed', on); }
+function setRotate(on) { state.rotate = on; controls.autoRotate = on; $('#rotateBtn').classList.toggle('on', on); $('#rotateBtn').setAttribute('aria-pressed', on); }
+$('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
+$('#rotateBtn').addEventListener('click', () => setRotate(!state.rotate));
+$('#resetBtn').addEventListener('click', () => { setRotate(false); setCut(CONFIG.resetCut || 'none'); flyTo(CONFIG.heroView || 'hero'); });
+$('#panelToggle').addEventListener('click', () => document.body.classList.toggle('panel-hidden'));
+
+/* About modal */
+const about = $('#about');
+$('#aboutBtn').addEventListener('click', () => about.classList.add('open'));
+$('#aboutClose').addEventListener('click', () => about.classList.remove('open'));
+about.addEventListener('click', e => { if (e.target === about) about.classList.remove('open'); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (about.classList.contains('open')) about.classList.remove('open');
+  else if ($('#layers').classList.contains('open')) closeLayers();
+  else if (pages.classList.contains('pushed')) pop();
+});
+
+/* Toast */
+let toastTimer;
+function toast(html, kind) { const t = $('#toast'); t.innerHTML = html; t.className = 'show ' + kind; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = kind, 1500); }
+
+/* ---------------------------------------------------------------------
+   Quiz — "Structure Spotter"
+   --------------------------------------------------------------------- */
+const quiz = { active: false, q: 0, score: 0, order: [], locked: false, missed: [] };
+const QUIZ_N = Math.min(8, CONFIG.quizPool.length);
+function renderQuiz() {
+  const el = $('#tab-quiz');
+  if (!quiz.active && !quiz.order.length) {
+    el.innerHTML = `<div class="quiz-hero"><div class="big">${$('.brand-mark').innerHTML.replace(/width="22" height="22"/, 'width="36" height="36"')}</div>
+      <h3>Structure Spotter</h3><p>We'll name a structure — you tap it on the 3D model. Labels are hidden; rotate and zoom as much as you like.</p>
+      <button class="btn" id="qStart">Start ${QUIZ_N}-question quiz</button></div>
+      <p class="intro-note" style="text-align:center">Great for warm-ups, self-study, and checking understanding after a lesson.</p>`;
+    $('#qStart').addEventListener('click', startQuiz); return;
+  }
+  if (quiz.active) {
+    const k = quiz.order[quiz.q];
+    el.innerHTML = `<div class="q-count">Question ${quiz.q + 1} of ${quiz.order.length} · Score ${quiz.score}</div>
+      <div class="progress"><i style="width:${quiz.q / quiz.order.length * 100}%"></i></div>
+      <div class="q-prompt">Find the <em>${PARTS[k].name}</em></div>
+      <div class="q-sub">${PARTS[k].tag}. Tap it on the model.</div>
+      <div class="q-actions"><button class="btn ghost" id="qHint">${ICONS.target} Hint</button><button class="btn ghost" id="qSkip">Skip</button></div>
+      <div class="q-actions" style="margin-top:8px"><button class="btn ghost" id="qEnd" style="color:#ff6961">End quiz</button></div>`;
+    $('#qHint').addEventListener('click', () => { flash.key = k; flash.color.set('#bf5af2'); flash.until = performance.now() + 1600; (PARTS[k].layers || []).forEach(l => setLayer(l, true)); setCut(PARTS[k].cut || CONFIG.quizCut || 'none'); flyTo(PARTS[k].view); });
+    $('#qSkip').addEventListener('click', () => { quiz.missed.push(k); nextQ(); });
+    $('#qEnd').addEventListener('click', () => endQuiz(true));
+    return;
+  }
+  const pct = quiz.score / quiz.order.length, C = 2 * Math.PI * 52;
+  const msg = pct === 1 ? 'Perfect score!' : pct >= 0.75 ? 'Excellent work' : pct >= 0.5 ? 'Good effort' : 'Keep exploring';
+  el.innerHTML = `<div class="quiz-hero"><div class="score-ring"><svg width="120" height="120"><circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,.1)" stroke-width="10" fill="none"/><circle cx="60" cy="60" r="52" stroke="url(#qg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/><defs><linearGradient id="qg"><stop offset="0" stop-color="#5e5ce6"/><stop offset="1" stop-color="#bf5af2"/></linearGradient></defs></svg><b>${quiz.score}/${quiz.order.length}</b></div>
+    <h3>${msg}</h3><p>${quiz.missed.length ? 'Review: ' + [...new Set(quiz.missed)].map(k => `<a href="#" data-p="${k}" style="color:#9d8cff">${PARTS[k].name}</a>`).join(', ') : 'You identified every structure.'}</p>
+    <button class="btn" id="qAgain">Try again</button></div>`;
+  $('#qAgain').addEventListener('click', startQuiz);
+  $$('#tab-quiz a[data-p]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openPart(a.dataset.p); }));
+}
+function startQuiz() {
+  const pool = [...CONFIG.quizPool]; for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  Object.assign(quiz, { active: true, q: 0, score: 0, order: pool.slice(0, QUIZ_N), locked: false, missed: [] });
+  if (pages.classList.contains('pushed')) pop();
+  if (state.mode === 'disease') setMode('normal');
+  (CONFIG.quizLayers || []).forEach(k => setLayer(k, true));
+  setCut(CONFIG.quizCut || 'none'); flyTo(CONFIG.heroView || 'hero');
+  if (isMobile()) setSheet('c');
+  renderQuiz(); updateHUD();
+}
+function quizAnswer(k) {
+  if (quiz.locked) return;
+  const target = quiz.order[quiz.q]; quiz.locked = true;
+  if (k === target) { quiz.score++; toast(`${ICONS.check} Correct — ${PARTS[k].name}`, 'ok'); flash.key = k; flash.color.set('#30d158'); }
+  else { quiz.missed.push(target); toast(`That's the ${PARTS[k].name}`, 'bad'); flash.key = target; flash.color.set('#ff9f0a'); }
+  flash.until = performance.now() + 1100;
+  setTimeout(nextQ, 1150);
+}
+function nextQ() { quiz.locked = false; quiz.q++; if (quiz.q >= quiz.order.length) endQuiz(); else { renderQuiz(); updateHUD(); } }
+function endQuiz(aborted) { quiz.active = false; if (aborted) quiz.order = []; renderQuiz(); updateHUD(); if (isMobile()) setSheet('h'); }
+
+/* ---------------------------------------------------------------------
+   Mobile bottom sheet
+   --------------------------------------------------------------------- */
+let sheetState = 'h';
+const SNAP = { c: () => 118, h: () => Math.round(innerHeight * 0.44), f: () => Math.round(innerHeight * 0.86) };
+function setSheet(s) {
+  sheetState = s;
+  if (!isMobile()) { sheetPx = 0; return; }
+  sheetPx = SNAP[s](); document.documentElement.style.setProperty('--sheet', sheetPx + 'px');
+}
+{
+  const gb = $('#grabber'), panel = $('#panel');
+  let drag = null;
+  gb.addEventListener('pointerdown', e => { if (!isMobile()) return; drag = { y: e.clientY, h: sheetPx, t: performance.now(), moved: false }; gb.setPointerCapture(e.pointerId); panel.classList.add('dragging'); });
+  gb.addEventListener('pointermove', e => {
+    if (!drag) return; const dy = drag.y - e.clientY; if (Math.abs(dy) > 4) drag.moved = true;
+    sheetPx = clamp(drag.h + dy, 90, innerHeight * 0.92); document.documentElement.style.setProperty('--sheet', sheetPx + 'px');
+  });
+  const end = e => {
+    if (!drag) return; panel.classList.remove('dragging');
+    if (!drag.moved) { setSheet(sheetState === 'f' ? 'h' : sheetState === 'h' ? 'f' : 'h'); drag = null; return; }
+    const v = (drag.y - e.clientY) / Math.max(1, performance.now() - drag.t);
+    let best = 'h', bd = 1e9; for (const k of ['c', 'h', 'f']) { const d = Math.abs(SNAP[k]() - sheetPx - v * 180); if (d < bd) { bd = d; best = k; } }
+    setSheet(best); drag = null;
+  };
+  gb.addEventListener('pointerup', end); gb.addEventListener('pointercancel', end);
+}
+
+/* ---------------------------------------------------------------------
+   Main loop
+   --------------------------------------------------------------------- */
+const clock = new THREE.Clock();
+let introRunning = true, frame = 0;
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05), time = clock.elapsedTime;
+  frame++;
+  if (fly.active) {
+    fly.t += dt / fly.dur; const e = easeIO(Math.min(1, fly.t));
+    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e);
+    if (fly.t >= 1) fly.active = false;
+  }
+  controls.update();
+
+  const ct = cutTarget(state.cut), kc = 1 - Math.exp(-dt * 5);
+  for (const a of ['x', 'y', 'z']) clipCur[a] += (ct[a] - clipCur[a]) * kc;
+  planeX.constant = clipCur.x; planeY.constant = clipCur.y; planeZ.constant = clipCur.z;
+
+  const kd = 1 - Math.exp(-dt * 3.2);
+  for (const d in sev) {
+    const tgt = state.mode === 'disease' && state.disease === d ? state.severity : 0;
+    sev[d] += (tgt - sev[d]) * kd; if (Math.abs(tgt - sev[d]) < 0.0015) sev[d] = tgt;
+  }
+  organFrame(dt, time);
+  updateHighlight(time);
+
+  const L = layoutTarget(), kl = 1 - Math.exp(-dt * 7);
+  layout.ox += (L.ox - layout.ox) * kl; layout.oy += (L.oy - layout.oy) * kl; layout.fov += (L.fov - layout.fov) * kl;
+  const W = innerWidth, H = innerHeight;
+  camera.fov = layout.fov; camera.aspect = W / H;
+  camera.setViewOffset(W, H, -layout.ox, layout.oy, W, H);
+  camera.updateProjectionMatrix();
+
+  if (frame % 2 === 0) processHover();
+  updateLabels();
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+/* ---------------------------------------------------------------------
+   Boot
+   --------------------------------------------------------------------- */
+LAYERS.forEach(([k]) => { $(`#layer-${k}`).addEventListener('change', e => setLayer(k, e.target.checked)); setLayer(k, state.layers[k]); });
+organInit();
+renderAnatomyList();
+renderConditionList();
+renderQuiz();
+resize();
+if (isMobile()) setSheet('h');
+updateHUD();
+requestAnimationFrame(tick);
+window.__atlasReady = true;
+setTimeout(() => {
+  $('#loader').classList.add('done');
+  flyTo(CONFIG.heroView || 'hero', 2.0);
+  setTimeout(() => { setCut(CONFIG.introCut || 'none'); introRunning = false; }, 1500);
+}, 250);
+
+</script>
+</body>
+</html>

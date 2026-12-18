@@ -1,0 +1,12 @@
+/* Heart: vital-sign tiles above the ECG strip */
+.vitals{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.vitals div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.04);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.vitals b{font-size:19px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .3s}
+.vitals b small{font-size:11px;font-weight:600;color:var(--text2);margin-left:3px}
+.vitals b.sm{font-size:13.5px;line-height:1.75}
+.vitals b.warn{color:#ffd60a}
+.vitals b.bad{color:#ff6961}
+.vitals span{font-size:11px;color:var(--text3)}
+.ecg-meta{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--text2);margin:8px 4px 0}
+.ecg-meta i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--lc)}
+.listen-chips{margin-top:12px}
