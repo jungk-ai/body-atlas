@@ -27,6 +27,7 @@ button{font:inherit;color:inherit}
 .icon-btn{width:36px;height:36px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--text2);transition:background .2s,color .2s,transform .15s;flex:none}
 .icon-btn:hover{background:rgba(255,255,255,.08);color:var(--text)}
 .icon-btn:active{transform:scale(.9)}
+.home-btn{margin-right:-4px;text-decoration:none}
 .top-center{flex:1;display:flex;justify-content:center}
 .mode-wrap{padding:4px;border-radius:14px}
 #aboutBtn{width:44px;height:44px;border-radius:50%}
