@@ -1,0 +1,36 @@
+<!-- Brain Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+brain
+<!--@TITLE-->
+Brain Atlas — Interactive 3D Brain Anatomy
+<!--@NAME-->
+Brain Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human brain
+<!--@ICON-->
+<path d="M9.5 4.2a3 3 0 0 0-4.9 2.3 3.2 3.2 0 0 0-1.6 5.2 3.3 3.3 0 0 0 2.1 5.4 3 3 0 0 0 4.4 2.4V4.2Z"/><path d="M14.5 4.2a3 3 0 0 1 4.9 2.3 3.2 3.2 0 0 1 1.6 5.2 3.3 3.3 0 0 1-2.1 5.4 3 3 0 0 1-4.4 2.4V4.2Z"/><path d="M9.5 9.5H7.8M14.5 13.5h1.7M9.5 15H8"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the brain — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Whole brain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 5.5C9.5 3.8 5 4.6 4 8.4 2.2 9.6 2.4 13 4.6 14c.4 2.6 3.4 3.8 5.4 2.6.6.8 1.3 1.2 2 1.2s1.4-.4 2-1.2c2 1.2 5-.1 5.4-2.6 2.2-1 2.4-4.4.6-5.6-1-3.8-5.5-4.6-8-2.9Z"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="section" title="Midline section — split between the two halves"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 5.5C9.5 3.8 5 4.6 4 8.4 2.2 9.6 2.4 13 4.6 14c.4 2.6 3.4 3.8 5.4 2.6.6.8 1.3 1.2 2 1.2Z" fill="currentColor" fill-opacity=".25"/><path d="M12 5.5c2.5-1.7 7-.9 8 2.9 1.8 1.2 1.6 4.6-.6 5.6-.4 2.5-3.4 3.8-5.4 2.6-.6.8-1.3 1.2-2 1.2"/><path d="M12 3v18" stroke-dasharray="2 2"/></svg><span class="t t2">Midline</span></button>
+    <button data-v="slice" title="Coronal slice — grey and white matter"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6c-3-2.2-8-1-8.4 3.4C2.6 11 3 14.5 5.6 15.4 7 18 10.2 18.2 12 16.4c1.8 1.8 5 1.6 6.4-1 2.6-.9 3-4.4 2-6C20 5 15 3.8 12 6Z"/><path d="M12 6v10.4M9 11.5c-1 0-1.6-.7-1.6-1.6M15 11.5c1 0 1.6-.7 1.6-1.6"/></svg><span class="t t2">Slice</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Light up the brain · Choose a task</h4>
+  <div class="task-chips" id="taskChips">
+    <button data-t="move">Move</button><button data-t="feel">Feel</button><button data-t="see">See</button>
+    <button data-t="hear">Hear</button><button data-t="speak">Speak</button><button data-t="remember">Remember</button>
+  </div>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human brain for educators, medical students, clinical trainers and curious learners. Explore the lobes and deep structures, light up the areas used to move, see, hear and speak, and compare healthy and diseased brains with a live EEG.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span><b>Midline</b> splits the two halves · <b>Slice</b> shows grey and white matter</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>📈</i><span>Compare the <b>live EEG</b> with a healthy one and see which <b>abilities</b> are affected</span></div>
+      <div><i>💡</i><span>Open <b>Layers</b> and pick a task to <b>light up</b> the brain areas it uses</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. If you think someone is having a stroke, call your local emergency number straight away. Anatomy is simplified; colors are for teaching and are not natural brain colors. EEG traces are illustrative approximations.</p>
+<!--@EXTRA_HTML-->
+
