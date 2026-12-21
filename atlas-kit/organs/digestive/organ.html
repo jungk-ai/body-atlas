@@ -1,0 +1,36 @@
+<!-- Digestive Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+digestive
+<!--@TITLE-->
+Digestive Atlas — Interactive 3D Digestive System
+<!--@NAME-->
+Digestive Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human digestive system
+<!--@ICON-->
+<path d="M9 2.5v3.8c0 1.6.9 2.4 2.3 2.4 3.8 0 7.2 1.8 7.2 5.8 0 3.9-3.1 6.9-7.2 6.9-2.6 0-4.3-1.3-4.3-3.2 0-1.6 1.3-2.6 2.8-2.6"/><path d="M11.3 8.7c-2.2 0-3.6 1.4-3.6 3.6"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the digestive system — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows where it hurts, a key test result and which jobs of digestion are affected.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Whole digestive system"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v3.8c0 1.6.9 2.4 2.3 2.4 3.8 0 7.2 1.8 7.2 5.8 0 3.9-3.1 6.9-7.2 6.9-2.6 0-4.3-1.3-4.3-3.2 0-1.6 1.3-2.6 2.8-2.6"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="open" title="Opened — see inside the stomach and intestines"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v3.8c0 1.6.9 2.4 2.3 2.4 3.8 0 7.2 1.8 7.2 5.8 0 3.9-3.1 6.9-7.2 6.9-2.6 0-4.3-1.3-4.3-3.2 0-1.6 1.3-2.6 2.8-2.6"/><path d="M11 12.5c1.2.9 2.6 1 4 .2M11.5 16c1.1.6 2.3.6 3.3 0" opacity=".7"/></svg><span class="t t2">Opened</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Follow a meal · Tap a stop</h4>
+  <div class="task-chips" id="tripChips">
+    <button data-t="mouth">Mouth</button><button data-t="esophagus">Esophagus</button><button data-t="stomach">Stomach</button>
+    <button data-t="small">Small intestine</button><button data-t="large">Large intestine</button>
+  </div>
+  <p class="trip-note" id="tripNote">The glowing dots are a meal moving through. Tap a stop to fly there and see how long food stays.</p>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human digestive system for educators, students, clinical trainers and curious learners. Follow a meal from the mouth to the rectum, explore the liver, gallbladder and pancreas, and compare healthy and diseased organs side by side.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any organ</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span><b>Opened</b> slices every organ lengthwise through its own middle, so you can see the lining along the whole tract</span></div>
+      <div><i>🧅</i><span>Open <b>Layers</b> to hide the liver or intestines and see what lies behind</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>📍</i><span>See <b>where it hurts</b>, a key test result and which <b>jobs of digestion</b> are affected</span></div>
+      <div><i>🍎</i><span>In <b>Layers</b>, tap a stop under <b>Follow a meal</b> to see how long food stays there</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care for severe or sudden belly pain, vomiting blood, or black or bloody stools. Anatomy is simplified and organs are not to exact scale; colors are for teaching. Test values are typical examples, not reference ranges for diagnosis.</p>
+<!--@EXTRA_HTML-->
