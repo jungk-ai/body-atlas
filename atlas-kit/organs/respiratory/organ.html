@@ -1,0 +1,36 @@
+<!-- Respiratory Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+respiratory
+<!--@TITLE-->
+Respiratory Atlas — Interactive 3D Respiratory System
+<!--@NAME-->
+Respiratory Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human respiratory system
+<!--@ICON-->
+<path d="M12 3v7.5M12 10.5c-1.1 1-2.2 1.5-3.4 1.6M12 10.5c1.1 1 2.2 1.5 3.4 1.6"/><path d="M8.6 6.3C5.6 7.4 3.6 11.8 3.6 16.3c0 2.3 1.2 3.6 3 3.6 2.2 0 3.4-1.5 3.4-4V8.6c0-1.5-.5-2.6-1.4-2.3ZM15.4 6.3c3 1.1 5 5.5 5 10 0 2.3-1.2 3.6-3 3.6-2.2 0-3.4-1.5-3.4-4V8.6c0-1.5.5-2.6 1.4-2.3Z"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the lungs and airways — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows a breathing test, oxygen level, what a doctor hears and which jobs of the lungs are affected.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Whole respiratory system"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 6.3C5.6 7.4 3.6 11.8 3.6 16.3c0 2.3 1.2 3.6 3 3.6 2.2 0 3.4-1.5 3.4-4V8.6c0-1.5-.5-2.6-1.4-2.3ZM15.4 6.3c3 1.1 5 5.5 5 10 0 2.3-1.2 3.6-3 3.6-2.2 0-3.4-1.5-3.4-4V8.6c0-1.5.5-2.6 1.4-2.3Z"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="open" title="Opened — slice every airway and the lungs to see inside"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 6.3C5.6 7.4 3.6 11.8 3.6 16.3c0 2.3 1.2 3.6 3 3.6 2.2 0 3.4-1.5 3.4-4V8.6c0-1.5-.5-2.6-1.4-2.3Z"/><path d="M12 3v7.5M12 10.5c1.1 1 2.2 1.5 3.4 1.6M15.4 8v12" opacity=".7"/></svg><span class="t t2">Opened</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Follow a breath · Tap a stop</h4>
+  <div class="task-chips" id="tripChips">
+    <button data-t="nose">Nose</button><button data-t="larynx">Larynx</button><button data-t="trachea">Trachea</button>
+    <button data-t="bronchi">Bronchial tree</button><button data-t="alveoli">Alveoli</button>
+  </div>
+  <p class="trip-note" id="tripNote">The glowing dots are air: blue as you breathe in, violet as you breathe out. Tap a stop to fly there.</p>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human respiratory system for educators, students, clinical trainers and curious learners. Watch the lungs breathe, follow air from the nose to the alveoli, see where oxygen enters the blood, and compare healthy and diseased lungs side by side.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span><b>Opened</b> slices every airway and the lungs through their own middle, so you can see inside</span></div>
+      <div><i>🧅</i><span>Open <b>Layers</b> to hide the lungs, show the blood vessels or the close-up of the alveoli</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>📈</i><span>See a <b>breathing test</b>, the <b>oxygen level</b>, what a doctor hears and which <b>jobs of the lungs</b> are affected</span></div>
+      <div><i>🌬️</i><span>In <b>Layers</b>, tap a stop under <b>Follow a breath</b> to see what happens to the air there</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care for severe shortness of breath, chest pain, blue lips or coughing up blood. Anatomy is simplified, the bronchial tree is shortened and the alveoli close-up is greatly magnified; colors are for teaching. Test values are typical examples, not reference ranges for diagnosis.</p>
+<!--@EXTRA_HTML-->
