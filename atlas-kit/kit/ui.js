@@ -105,7 +105,7 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const GLASS = new Set(CONFIG.glass || []);
 function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
-function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3); }
+function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3) || (typeof hitHidden === 'function' && hitHidden(h)); }
 function partOfHit(h) { const u = h.object.userData; return u.partAt ? u.partAt(h.object.worldToLocal(h.point.clone()), h) : u.part; }
 function pick(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -136,7 +136,7 @@ function processHover() {
   if (down && (Math.abs(down.x - x) > 3)) { $('#tip').classList.remove('show'); return; }
   const k = pick(x, y), tip = $('#tip');
   if (k && !quiz.active) { tip.textContent = PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
-  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : 'grab'; }
+  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : state.move ? 'move' : 'grab'; }
 }
 
 /* ---------------------------------------------------------------------
@@ -305,6 +305,16 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#layers')
 /* Dock buttons */
 function setLabels(on) { state.labels = on; $('#labelsBtn').classList.toggle('on', on); $('#labelsBtn').setAttribute('aria-pressed', on); }
 function setRotate(on) { state.rotate = on; controls.autoRotate = on; $('#rotateBtn').classList.toggle('on', on); $('#rotateBtn').setAttribute('aria-pressed', on); }
+/* Move mode: a left-drag (or one finger) slides the model instead of turning it */
+function setMove(on) {
+  state.move = on;
+  controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  controls.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+  controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  $('#moveBtn').classList.toggle('on', on); $('#moveBtn').setAttribute('aria-pressed', on);
+  canvas.style.cursor = on ? 'move' : '';
+}
+$('#moveBtn').addEventListener('click', () => setMove(!state.move));
 $('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
 $('#rotateBtn').addEventListener('click', () => setRotate(!state.rotate));
 $('#resetBtn').addEventListener('click', () => { setRotate(false); setCut(CONFIG.resetCut || 'none'); flyTo(CONFIG.heroView || 'hero'); });
@@ -316,6 +326,7 @@ $('#aboutBtn').addEventListener('click', () => about.classList.add('open'));
 $('#aboutClose').addEventListener('click', () => about.classList.remove('open'));
 about.addEventListener('click', e => { if (e.target === about) about.classList.remove('open'); });
 addEventListener('keydown', e => {
+  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, select, [contenteditable]')) { setMove(!state.move); return; }
   if (e.key !== 'Escape') return;
   if (about.classList.contains('open')) about.classList.remove('open');
   else if ($('#layers').classList.contains('open')) closeLayers();

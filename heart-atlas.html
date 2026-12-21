@@ -390,6 +390,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
   </div>
   <div class="dock-sep"></div>
   <button class="dock-btn on" id="labelsBtn" title="Labels" aria-pressed="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 12.6V4.5A1.5 1.5 0 0 1 4.5 3h8.1a1.5 1.5 0 0 1 1 .44l7 7a1.5 1.5 0 0 1 0 2.12l-8.1 8.1a1.5 1.5 0 0 1-2.12 0l-7-7A1.5 1.5 0 0 1 3 12.6Z"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></svg><span class="t">Labels</span></button>
+  <button class="dock-btn" id="moveBtn" title="Move mode: drag to slide the model up, down and sideways (M)" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span class="t">Move</span></button>
   <button class="dock-btn" id="rotateBtn" title="Auto-rotate" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
   <button class="dock-btn" id="layersBtn" title="Layers" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5" opacity=".6"/></svg></button>
   <button class="dock-btn" id="resetBtn" title="Reset view"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8.5 8.5 0 1 1-.5 5"/><path d="M4 4v5h5"/></svg></button>
@@ -494,7 +495,9 @@ camera.position.set(7.5, 3.2, 12);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.enablePan = false;
+controls.enablePan = true;          // right-drag (or two fingers) always slides the view; the Move button makes left-drag slide too
+controls.screenSpacePanning = true;
+controls.panSpeed = 0.9;
 controls.rotateSpeed = 0.85;
 controls.zoomSpeed = 0.9;
 controls.minDistance = 0.9;
@@ -2095,7 +2098,7 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const GLASS = new Set(CONFIG.glass || []);
 function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
-function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3); }
+function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3) || (typeof hitHidden === 'function' && hitHidden(h)); }
 function partOfHit(h) { const u = h.object.userData; return u.partAt ? u.partAt(h.object.worldToLocal(h.point.clone()), h) : u.part; }
 function pick(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -2126,7 +2129,7 @@ function processHover() {
   if (down && (Math.abs(down.x - x) > 3)) { $('#tip').classList.remove('show'); return; }
   const k = pick(x, y), tip = $('#tip');
   if (k && !quiz.active) { tip.textContent = PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
-  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : 'grab'; }
+  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : state.move ? 'move' : 'grab'; }
 }
 
 /* ---------------------------------------------------------------------
@@ -2295,6 +2298,16 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#layers')
 /* Dock buttons */
 function setLabels(on) { state.labels = on; $('#labelsBtn').classList.toggle('on', on); $('#labelsBtn').setAttribute('aria-pressed', on); }
 function setRotate(on) { state.rotate = on; controls.autoRotate = on; $('#rotateBtn').classList.toggle('on', on); $('#rotateBtn').setAttribute('aria-pressed', on); }
+/* Move mode: a left-drag (or one finger) slides the model instead of turning it */
+function setMove(on) {
+  state.move = on;
+  controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  controls.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+  controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  $('#moveBtn').classList.toggle('on', on); $('#moveBtn').setAttribute('aria-pressed', on);
+  canvas.style.cursor = on ? 'move' : '';
+}
+$('#moveBtn').addEventListener('click', () => setMove(!state.move));
 $('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
 $('#rotateBtn').addEventListener('click', () => setRotate(!state.rotate));
 $('#resetBtn').addEventListener('click', () => { setRotate(false); setCut(CONFIG.resetCut || 'none'); flyTo(CONFIG.heroView || 'hero'); });
@@ -2306,6 +2319,7 @@ $('#aboutBtn').addEventListener('click', () => about.classList.add('open'));
 $('#aboutClose').addEventListener('click', () => about.classList.remove('open'));
 about.addEventListener('click', e => { if (e.target === about) about.classList.remove('open'); });
 addEventListener('keydown', e => {
+  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, select, [contenteditable]')) { setMove(!state.move); return; }
   if (e.key !== 'Escape') return;
   if (about.classList.contains('open')) about.classList.remove('open');
   else if ($('#layers').classList.contains('open')) closeLayers();

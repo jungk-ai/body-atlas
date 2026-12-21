@@ -57,7 +57,9 @@ camera.position.set(7.5, 3.2, 12);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.enablePan = false;
+controls.enablePan = true;          // right-drag (or two fingers) always slides the view; the Move button makes left-drag slide too
+controls.screenSpacePanning = true;
+controls.panSpeed = 0.9;
 controls.rotateSpeed = 0.85;
 controls.zoomSpeed = 0.9;
 controls.minDistance = 0.9;

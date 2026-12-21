@@ -1,0 +1,40 @@
+<!-- Urinary Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+urinary
+<!--@TITLE-->
+Urinary Atlas — Interactive 3D Urinary System
+<!--@NAME-->
+Urinary Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human urinary system
+<!--@ICON-->
+<path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M14.7 3.5c3.3 0 5.3 3.1 5.3 6.7s-2 6.8-5.3 6.8c-1.7 0-2.7-1-2.7-2.5 0-1.3 1-2 1-4.3s-1-3-1-4.3c0-1.4 1-2.4 2.7-2.4Z" opacity=".55"/><path d="M10.5 13.5 11.2 20.5M13.5 13.5 12.8 20.5" opacity=".8"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the kidneys and urinary tract — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows a urine dipstick, blood tests of kidney function and which jobs of the kidneys are affected.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Whole urinary system"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M14.7 3.5c3.3 0 5.3 3.1 5.3 6.7s-2 6.8-5.3 6.8c-1.7 0-2.7-1-2.7-2.5 0-1.3 1-2 1-4.3s-1-3-1-4.3c0-1.4 1-2.4 2.7-2.4Z"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="open" title="Opened — slice the kidneys, ureters and bladder to see inside"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M6.5 7.5l2 1.5M6 11h2.5M6.5 14.5l2-1.5" opacity=".7"/><path d="M14 4v13" opacity=".7"/></svg><span class="t t2">Opened</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Body · Female or male</h4>
+  <div class="task-chips" id="sexChips">
+    <button data-s="f">Female</button><button data-s="m">Male</button>
+  </div>
+  <h4>Follow a drop · Tap a stop</h4>
+  <div class="task-chips" id="tripChips">
+    <button data-t="nephron">Nephron</button><button data-t="pelvis">Renal pelvis</button><button data-t="ureter">Ureter</button>
+    <button data-t="bladder">Bladder</button><button data-t="urethra">Urethra</button>
+  </div>
+  <p class="trip-note" id="tripNote">The glowing dots are urine (yellow) and blood (red and blue). Watch the bladder fill and empty. Tap a stop to fly there.</p>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human urinary system for educators, students, clinical trainers and curious learners. Follow a drop from the filters of the kidney to the outside world, watch the ureters squeeze and the bladder fill and empty, and compare healthy and diseased organs side by side.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span><b>Opened</b> slices the kidneys, ureters, bladder and urethra through their middle, so you can see the pyramids, calyces and bladder lining</span></div>
+      <div><i>🧅</i><span>Open <b>Layers</b> to hide the skeleton or blood vessels, or switch between a <b>female</b> and <b>male</b> body</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>🧪</i><span>See a <b>urine dipstick</b>, <b>kidney blood tests</b> and which <b>jobs of the kidneys</b> are affected</span></div>
+      <div><i>💧</i><span>In <b>Layers</b>, tap a stop under <b>Follow a drop</b> to see what happens there</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care for severe pain in the side or back, fever with back pain, being unable to pass urine, or visible blood in the urine. Anatomy is simplified, organs are not to exact scale, the bladder fills far faster than in real life and the nephron close-up is greatly magnified; colors are for teaching. Test values are typical examples, not reference ranges for diagnosis.</p>
+<!--@EXTRA_HTML-->

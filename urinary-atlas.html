@@ -1,0 +1,2216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Urinary Atlas — Interactive 3D Urinary System</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* Atlas kit — shared design system (Apple-style glass UI) */
+:root{
+  --text:#f5f5f7; --text2:rgba(235,235,245,.66); --text3:rgba(235,235,245,.38);
+  --glass:rgba(30,30,34,.58); --stroke:rgba(255,255,255,.10);
+  --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.18);
+  --accent:#0a84ff; --red:#ff453a; --orange:#ff9f0a; --green:#30d158; --yellow:#ffd60a; --purple:#bf5af2;
+  --ease:cubic-bezier(.32,.72,0,1);
+  --panel-w:360px; --sheet:46vh;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Inter,"Segoe UI",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--text);overflow:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#stage{position:fixed;inset:0;background:radial-gradient(110% 85% at 60% 42%,#1e2533 0%,#0c0f15 52%,#000 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);border:1px solid var(--stroke);box-shadow:0 12px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+
+/* ---------- header ---------- */
+#top{position:fixed;top:16px;left:16px;right:16px;height:52px;display:flex;align-items:center;gap:12px;z-index:20;pointer-events:none}
+#top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;height:52px;padding:0 10px 0 8px;border-radius:18px;width:var(--panel-w)}
+.brand-mark{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#3a8dff,#0a52d6);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(10,132,255,.35);flex:none}
+.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}
+.brand-text b{font-size:16px;letter-spacing:-.01em}
+.brand-text small{font-size:12px;color:var(--text2)}
+.icon-btn{width:36px;height:36px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--text2);transition:background .2s,color .2s,transform .15s;flex:none}
+.icon-btn:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.icon-btn:active{transform:scale(.9)}
+.home-btn{margin-right:-4px;text-decoration:none}
+.top-center{flex:1;display:flex;justify-content:center}
+.mode-wrap{padding:4px;border-radius:14px}
+#aboutBtn{width:44px;height:44px;border-radius:50%}
+
+/* ---------- segmented ---------- */
+.seg{position:relative;display:grid;grid-template-columns:repeat(var(--n,2),1fr);background:var(--fill2);border-radius:10px;padding:2px;--i:0;user-select:none}
+.seg-thumb{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n,2));border-radius:8px;background:rgba(99,99,102,.85);box-shadow:0 3px 8px rgba(0,0,0,.25),0 0 0 .5px rgba(255,255,255,.08);transform:translateX(calc(var(--i)*100%));transition:transform .42s var(--ease),background .3s}
+.seg button{position:relative;z-index:1;border:0;background:none;padding:7px 14px;font-size:13px;font-weight:600;letter-spacing:-.005em;color:var(--text2);cursor:pointer;white-space:nowrap;transition:color .25s;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button.on{color:var(--text)}
+#modeSeg{min-width:236px}
+#modeSeg.disease .seg-thumb{background:linear-gradient(180deg,#ff5a4e,#e0352b)}
+#modeSeg button{padding:8px 18px;font-size:14px}
+
+/* ---------- panel ---------- */
+#panel{position:fixed;left:16px;top:80px;bottom:16px;width:var(--panel-w);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;z-index:10;transition:transform .55s var(--ease),opacity .4s}
+body.panel-hidden #panel{transform:translateX(calc(-100% - 24px));opacity:0;pointer-events:none}
+.grabber{display:none;justify-content:center;align-items:center;height:26px;flex:none;cursor:grab;touch-action:none}
+.grabber span{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.28)}
+.pages{position:relative;flex:1;min-height:0;overflow:hidden}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;transition:transform .5s var(--ease),opacity .35s}
+.page.detail{transform:translateX(104%)}
+.pages.pushed .root{transform:translateX(-30%);opacity:0;pointer-events:none}
+.pages.pushed .detail{transform:none}
+.page-head{flex:none;padding:14px 14px 8px}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px 14px 28px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.hidden{display:none!important}
+.search{position:relative;margin:10px 0 2px}
+.search input{width:100%;height:36px;border-radius:10px;border:0;background:var(--fill2);color:var(--text);padding:0 12px 0 34px;font:inherit;font-size:15px;outline:none}
+.search input::placeholder{color:var(--text3)}
+.search svg{position:absolute;left:10px;top:9px;color:var(--text3)}
+.group-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:20px 8px 8px}
+.list{background:rgba(255,255,255,.045);border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.04)}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer;position:relative;transition:background .2s}
+.row+.row::before{content:"";position:absolute;top:0;left:50px;right:0;height:1px;background:rgba(255,255,255,.07)}
+.row:hover{background:rgba(255,255,255,.05)}
+.row.active{background:rgba(10,132,255,.20)}
+.row-ico{width:28px;height:28px;border-radius:8px;flex:none;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),transparent 55%),var(--c);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}
+.row-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-title{font-size:15px;font-weight:500;letter-spacing:-.01em}
+.row-sub{font-size:12.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{color:var(--text3);flex:none}
+.empty{color:var(--text3);text-align:center;padding:30px 0;font-size:14px}
+
+.card{display:flex;gap:14px;align-items:flex-start;width:100%;text-align:left;border:1px solid rgba(255,255,255,.06);padding:16px;border-radius:18px;cursor:pointer;margin-top:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,transparent),rgba(255,255,255,.035) 70%);transition:transform .2s var(--ease),border-color .2s}
+.card:hover{border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+.card:active{transform:scale(.98)}
+.card.active{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset}
+.card-ico{width:46px;height:46px;border-radius:14px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 30%,rgba(0,0,0,.3));color:var(--c)}
+.card h4{margin:0 0 3px;font-size:16px;letter-spacing:-.01em}
+.card p{margin:0;font-size:13px;color:var(--text2);line-height:1.35}
+.card .tag{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);padding:3px 8px;border-radius:999px}
+.intro-note{font-size:13px;color:var(--text2);line-height:1.45;margin:14px 4px 4px}
+
+/* ---------- detail ---------- */
+.detail-head{display:flex;align-items:center;gap:6px;padding:12px 10px 4px}
+.back{display:flex;align-items:center;gap:2px;border:0;background:none;color:var(--accent);font-size:16px;cursor:pointer;padding:6px 8px;border-radius:10px}
+.back:hover{background:rgba(10,132,255,.1)}
+.head-title{flex:1;text-align:center;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;margin-right:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-head.scrolled .head-title{opacity:1}
+.eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--c,var(--accent));margin:6px 2px 4px}
+.d-title{font-size:30px;font-weight:700;letter-spacing:-.025em;margin:0 2px;line-height:1.1}
+.lede{font-size:16px;color:var(--text2);margin:8px 2px 0;line-height:1.4}
+.sec{margin-top:22px}
+.sec h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:0 4px 8px}
+.sec p{font-size:15px;line-height:1.5;margin:0 4px;color:rgba(245,245,247,.9)}
+.box{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.05);border-radius:16px;padding:14px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.05);border-radius:14px;padding:11px 12px}
+.fact b{display:block;font-size:15px;letter-spacing:-.01em;line-height:1.25}
+.fact span{display:block;font-size:11.5px;color:var(--text3);margin-top:3px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06)}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.4;padding:7px 2px}
+.checks li i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 25%,transparent);color:var(--c);margin-top:1px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:14px;padding:13px 16px;font-size:15px;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;transition:transform .15s,filter .2s}
+.btn:hover{filter:brightness(1.1)}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:rgba(255,255,255,.08);color:var(--text)}
+.btn.tinted{background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
+.sev-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 2px}
+.sev-stage{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.sev-val{font-size:13px;color:var(--text3);font-variant-numeric:tabular-nums}
+.sev-ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin:0 2px;font-weight:500}
+.compare-row{display:flex;gap:8px;margin-top:12px}
+.compare-row .btn{padding:10px}
+.callout{display:flex;gap:10px;font-size:13px;line-height:1.4;color:var(--text2);margin-top:10px}
+.callout svg{flex:none;color:var(--c);margin-top:1px}
+
+/* quiz */
+.quiz-hero{text-align:center;padding:26px 10px 8px}
+.quiz-hero .big{width:72px;height:72px;border-radius:22px;margin:0 auto 14px;display:grid;place-items:center;background:linear-gradient(145deg,#5e5ce6,#bf5af2);box-shadow:0 10px 30px rgba(94,92,230,.4)}
+.quiz-hero h3{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}
+.quiz-hero p{color:var(--text2);font-size:14.5px;line-height:1.45;margin:0 0 18px}
+.progress{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 4px 16px}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5e5ce6,#bf5af2);border-radius:3px;transition:width .5s var(--ease)}
+.q-count{font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin:12px 4px 0}
+.q-prompt{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:4px 4px 4px;line-height:1.15}
+.q-prompt em{font-style:normal;background:linear-gradient(90deg,#8e8cff,#da8fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.q-sub{font-size:14px;color:var(--text2);margin:4px 4px 18px}
+.q-actions{display:flex;gap:8px}
+.score-ring{width:120px;height:120px;margin:10px auto 14px;position:relative}
+.score-ring svg{transform:rotate(-90deg)}
+.score-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;letter-spacing:-.02em}
+
+/* ---------- dock ---------- */
+#dock{position:fixed;bottom:20px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;border-radius:999px;z-index:12;transition:left .55s var(--ease),bottom .45s var(--ease)}
+body.panel-hidden #dock,body.panel-hidden #hud,body.panel-hidden #toast,body.panel-hidden #layers{left:50%}
+.dock-btn{height:40px;min-width:40px;padding:0 10px;border-radius:999px;border:0;background:transparent;color:var(--text);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;transition:background .2s,transform .15s,color .2s}
+.dock-btn:hover{background:rgba(255,255,255,.08)}
+.dock-btn.on{background:rgba(255,255,255,.17)}
+.dock-btn:active{transform:scale(.92)}
+.dock-sep{width:1px;height:24px;background:rgba(255,255,255,.12);margin:0 3px}
+#cutSeg{background:rgba(118,118,128,.16);border-radius:999px}
+#cutSeg .seg-thumb{border-radius:999px}
+#cutSeg button{padding:8px 12px;font-size:13px}
+
+/* layers popover */
+#layers{position:fixed;bottom:80px;left:calc(50% + (var(--panel-w) + 16px)/2);width:300px;border-radius:22px;padding:8px 6px;z-index:13;transform:translateX(-50%) translateY(10px) scale(.96);opacity:0;pointer-events:none;transition:transform .35s var(--ease),opacity .25s,left .55s var(--ease),bottom .45s var(--ease);transform-origin:50% 100%}
+#layers.open{opacity:1;transform:translateX(-50%);pointer-events:auto}
+#layers h4{margin:8px 12px 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3)}
+.tog{display:flex;align-items:center;gap:10px;padding:7px 12px;font-size:15px}
+.tog .sw-dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.tog label.name{flex:1}
+.switch{position:relative;width:46px;height:28px;flex:none}
+.switch input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;border-radius:28px;background:rgba(120,120,128,.36);transition:background .25s}
+.switch span::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.25);transition:transform .32s var(--ease)}
+.switch input:checked+span{background:var(--green)}
+.switch input:checked+span::after{transform:translateX(18px)}
+.light-row{display:flex;align-items:center;gap:10px;padding:4px 12px 10px;color:var(--text2)}
+
+/* range */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0;cursor:pointer;--p:50%;--c2:var(--accent)}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:linear-gradient(90deg,var(--c2) var(--p),rgba(255,255,255,.16) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10.5px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08);transition:transform .15s}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.1)}
+input[type=range]::-moz-range-track{height:5px;border-radius:5px;background:rgba(255,255,255,.16)}
+input[type=range]::-moz-range-progress{height:5px;border-radius:5px;background:var(--c2)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+
+/* HUD / toast / tooltip / labels */
+#hud{position:fixed;top:84px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%) translateY(-8px);opacity:0;pointer-events:none;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 12px;border-radius:999px;font-size:13.5px;font-weight:600;z-index:11;transition:opacity .3s,transform .4s var(--ease),left .55s var(--ease);white-space:nowrap;max-width:calc(100vw - 32px)}
+#hud.show{opacity:1;transform:translateX(-50%)}
+#hud .dot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);flex:none}
+#hud .sub{color:var(--text2);font-weight:500}
+#hud .iop{display:flex;align-items:center;gap:6px;padding-left:10px;border-left:1px solid rgba(255,255,255,.15);font-variant-numeric:tabular-nums}
+#hud .iop.high{color:#ff6961}
+#toast{position:fixed;top:136px;left:calc(50% + (var(--panel-w) + 16px)/2);transform:translateX(-50%) translateY(-10px) scale(.95);opacity:0;padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:30;pointer-events:none;transition:opacity .25s,transform .4s var(--ease),left .55s var(--ease);display:flex;gap:8px;align-items:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.ok{background:rgba(48,209,88,.92);color:#04230d}
+#toast.bad{background:rgba(255,159,10,.94);color:#2b1a00}
+#tip{position:fixed;left:0;top:0;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:600;pointer-events:none;opacity:0;z-index:15;transition:opacity .15s;white-space:nowrap}
+#tip.show{opacity:1}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;display:flex;align-items:center;pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .35s;will-change:transform}
+.lbl.vis{opacity:1}
+.lbl.off{pointer-events:none}
+.lbl i{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18),0 1px 4px rgba(0,0,0,.6);flex:none}
+.lbl b{width:16px;height:1px;background:rgba(255,255,255,.55);margin-top:-4.5px}
+.lbl span{margin-top:-4.5px;font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;background:rgba(24,24,28,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);white-space:nowrap;transform:translateY(-50%);transition:background .2s}
+.lbl span{transform:none;line-height:1.2}
+.lbl:hover span{background:rgba(60,60,67,.8)}
+.lbl.left{flex-direction:row-reverse}
+.lbl.left i{margin:-4.5px -4.5px 0 0}
+.lbl.sel i{background:var(--accent);box-shadow:0 0 0 4px rgba(10,132,255,.35)}
+.lbl.sel span{background:var(--accent);border-color:transparent}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .3s}
+.modal.open{opacity:1;pointer-events:auto}
+.modal-card{width:min(520px,100%);max-height:calc(100% - 20px);overflow:auto;border-radius:26px;padding:26px 24px 20px;transform:translateY(16px) scale(.97);transition:transform .45s var(--ease);background:rgba(36,36,40,.86)}
+.modal.open .modal-card{transform:none}
+.modal-card h2{margin:0 0 6px;font-size:24px;letter-spacing:-.02em}
+.modal-card p{color:var(--text2);line-height:1.5;font-size:15px;margin:0 0 14px}
+.howto{display:grid;gap:10px;margin:16px 0}
+.howto div{display:flex;gap:12px;align-items:center;font-size:14.5px}
+.howto i{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;flex:none;font-style:normal}
+.disclaimer{font-size:12.5px!important;color:var(--text3)!important;border-top:1px solid rgba(255,255,255,.08);padding-top:12px;margin-top:6px!important}
+
+/* loader */
+#loader{position:fixed;inset:0;z-index:50;background:#000;display:grid;place-items:center;transition:opacity .8s,visibility .8s}
+#loader.done{opacity:0;visibility:hidden}
+.ld{text-align:center}
+.ld-mark{width:76px;height:76px;border-radius:24px;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(145deg,#3a8dff,#0a52d6);box-shadow:0 14px 40px rgba(10,132,255,.4);animation:breathe 2s ease-in-out infinite}
+.ld h1{font-size:22px;margin:0;letter-spacing:-.02em}
+.ld p{color:var(--text3);font-size:13px;margin:6px 0 18px}
+.ld-bar{width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);margin:0 auto;overflow:hidden}
+.ld-bar i{display:block;height:100%;width:40%;border-radius:2px;background:#fff;animation:slide 1.2s var(--ease) infinite}
+@keyframes breathe{50%{transform:scale(1.06)}}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){:root{--panel-w:320px}}
+@media (max-width:760px){
+  #top{top:max(10px,env(safe-area-inset-top));left:10px;right:10px;height:46px;gap:8px}
+  .brand{width:auto;height:46px;padding:0 10px 0 6px;border-radius:16px}
+  .brand-mark{width:32px;height:32px;border-radius:10px}
+  .brand-text small,#panelToggle{display:none}
+  .brand-text b{font-size:15px}
+  .top-center{justify-content:flex-end}
+  #modeSeg{min-width:0}
+  #modeSeg button{padding:7px 11px;font-size:13px}
+  #aboutBtn{width:40px;height:40px}
+  #panel{left:0;right:0;bottom:0;top:auto;width:auto;height:var(--sheet);border-radius:24px 24px 0 0;border-bottom:0;transition:height .45s var(--ease)}
+  #panel.dragging{transition:none}
+  .grabber{display:flex}
+  .page-head{padding-top:2px}
+  #dock{left:50%!important;bottom:calc(var(--sheet) + 10px);padding:5px}
+  #panel.dragging~#dock{transition:none}
+  .dock-btn .t{display:none}
+  #cutSeg button{padding:7px 10px}
+  #layers{left:50%!important;bottom:calc(var(--sheet) + 66px);width:min(300px,calc(100vw - 24px))}
+  #hud{top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:50%!important;font-size:12.5px}
+  #toast{top:calc(max(10px,env(safe-area-inset-top)) + 100px);left:50%!important}
+  .d-title{font-size:26px}
+  .lbl span{font-size:11px;padding:3px 7px}
+}
+@media (max-width:380px){ #cutSeg .t2{display:none} }
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
+/* media widgets: charts, play button, legends */
+/* audiogram & listening */
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--text2);margin:10px 4px 0}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--lc)}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--lc) 0 4px,transparent 4px 7px)}
+.listen{display:flex;align-items:center;gap:12px}
+.play{width:52px;height:52px;border-radius:50%;border:0;flex:none;display:grid;place-items:center;cursor:pointer;color:#fff;background:var(--c);box-shadow:0 6px 20px color-mix(in srgb,var(--c) 45%,transparent);transition:transform .15s,filter .2s}
+.play:hover{filter:brightness(1.08)}
+.play:active{transform:scale(.92)}
+.play svg{display:block}
+.listen .seg{flex:1}
+.listen .seg button{padding:9px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lisSeg.dis .seg-thumb{background:color-mix(in srgb,var(--c) 55%,#3a3a3c)}
+.pitch-val{font-size:13px;font-weight:600;color:var(--text);min-width:54px;text-align:right;font-variant-numeric:tabular-nums}
+#hud .iop.warn{color:#ffd60a}
+.chart{display:block;width:100%;height:auto;border-radius:12px;background:#0d0f13;border:1px solid rgba(255,255,255,.06)}
+.pta{display:flex;align-items:baseline;justify-content:space-between;margin:0 4px 10px}
+.pta b{font-size:30px;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.pta b small{font-size:13px;color:var(--text2);font-weight:500;margin-left:4px;letter-spacing:0}
+.pta span{font-size:13px;font-weight:700;color:var(--c);text-align:right}
+.audiogram{display:block;width:100%;height:auto;border-radius:12px;background:#0d0f13;border:1px solid rgba(255,255,255,.06)}
+.mix{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.mix div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.04);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:1px;transition:opacity .3s}
+.mix b{font-size:13px;display:flex;justify-content:space-between;gap:6px}
+.mix span{color:var(--text3);font-size:11px}
+.mix em{font-style:normal;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;align-self:flex-start;background:rgba(48,209,88,.18);color:#5be07c}
+.mix em.faint{background:rgba(255,214,10,.16);color:#ffd60a}
+.mix em.lost{background:rgba(255,69,58,.16);color:#ff6961}
+
+/* ---- organ styles ---- */
+/* Urinary: trip and sex chips (Layers popover), vital tiles, urine dipstick, kidney-job bars */
+.task-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 4px}
+.task-chips button{appearance:none;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.task-chips button:hover{background:rgba(255,255,255,.1)}
+.task-chips button.on{background:rgba(255,214,10,.16);border-color:rgba(255,214,10,.55);color:#ffe27a}
+.trip-note{font-size:12.5px;line-height:1.45;color:var(--text2);margin:6px 4px 2px;min-height:36px}
+.trip-note b{color:var(--text)}
+.vitals{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.vitals div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.04);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.vitals b{font-size:19px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .3s}
+.vitals b small{font-size:11px;font-weight:600;color:var(--text2);margin-left:3px}
+.vitals b.warn{color:#ffd60a}
+.vitals b.bad{color:#ff6961}
+.vitals span{font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abil{display:flex;flex-direction:column;gap:9px}
+.abil-row{display:grid;grid-template-columns:150px 1fr 38px;align-items:center;gap:10px;font-size:12.5px}
+.abil-row span{color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abil-row em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right;color:var(--text2);font-size:12px}
+.abil-bar{position:relative;height:8px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden}
+.abil-bar i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--c);transition:width .25s}
+.abil-legend{display:flex;gap:14px;font-size:11.5px;color:var(--text2);margin-top:12px}
+.abil-legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--lc)}
+@media (max-width:380px){.abil-row{grid-template-columns:118px 1fr 34px}}
+#sexChips{margin-bottom:6px}
+.dip{display:flex;align-items:stretch;gap:6px;padding:10px 10px 8px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.06);margin-bottom:10px}
+.dip .pad{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.dip .pad i{width:100%;max-width:44px;height:30px;border-radius:5px;background:var(--pc,#eee);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.35);transition:background .3s}
+.dip .pad b{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dip .pad b.pos{color:#ffd60a}
+.dip .pad b.hi{color:#ff6961}
+.dip .pad span{font-size:10.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-label="Interactive 3D model of the human urinary system" tabindex="0"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+</div>
+<div id="tip" class="glass"></div>
+
+<header id="top">
+  <div class="brand glass">
+    <a class="icon-btn home-btn" href="index.html" aria-label="All organs — Body Atlas home" title="All organs">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 12 3.8l8.5 6.7"/><path d="M5.8 9v10.2h4.4v-5.6h3.6v5.6h4.4V9"/></svg>
+    </a>
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M14.7 3.5c3.3 0 5.3 3.1 5.3 6.7s-2 6.8-5.3 6.8c-1.7 0-2.7-1-2.7-2.5 0-1.3 1-2 1-4.3s-1-3-1-4.3c0-1.4 1-2.4 2.7-2.4Z" opacity=".55"/><path d="M10.5 13.5 11.2 20.5M13.5 13.5 12.8 20.5" opacity=".8"/></svg>
+    </div>
+    <div class="brand-text"><b>Urinary Atlas</b><small>Interactive 3D Anatomy</small></div>
+    <button class="icon-btn" id="panelToggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></svg>
+    </button>
+  </div>
+  <div class="top-center">
+    <div class="mode-wrap glass">
+      <div class="seg" id="modeSeg" role="tablist" aria-label="Organ state">
+        <div class="seg-thumb"></div>
+        <button data-v="normal" class="on" role="tab">Normal</button>
+        <button data-v="disease" role="tab">Diseased</button>
+      </div>
+    </div>
+  </div>
+  <button class="icon-btn glass" id="aboutBtn" aria-label="About and help" title="About & help">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<div id="hud" class="glass" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<aside id="panel" class="glass" aria-label="Explorer">
+  <div class="grabber" id="grabber" aria-label="Resize panel"><span></span></div>
+  <div class="pages" id="pages">
+    <section class="page root">
+      <div class="page-head">
+        <div class="seg" id="tabSeg" role="tablist" aria-label="Sections">
+          <div class="seg-thumb"></div>
+          <button data-v="anatomy" class="on">Anatomy</button>
+          <button data-v="conditions">Conditions</button>
+          <button data-v="quiz">Quiz</button>
+        </div>
+      </div>
+      <div class="scroll" id="tab-anatomy">
+        <div class="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Search structures" autocomplete="off" aria-label="Search structures">
+        </div>
+        <div id="anatomyList"></div>
+      </div>
+      <div class="scroll hidden" id="tab-conditions">
+        <p class="intro-note">Select a condition to see how it changes the kidneys and urinary tract — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows a urine dipstick, blood tests of kidney function and which jobs of the kidneys are affected.</p>
+        <div id="conditionList"></div>
+      </div>
+      <div class="scroll hidden" id="tab-quiz"></div>
+    </section>
+    <section class="page detail" aria-live="polite">
+      <div class="page-head detail-head" id="detailHead">
+        <button class="back" id="backBtn"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Back</button>
+        <span class="head-title" id="headTitle"></span>
+      </div>
+      <div class="scroll" id="detailBody"></div>
+    </section>
+  </div>
+</aside>
+
+<nav id="dock" class="glass" aria-label="View controls">
+  <div class="seg" id="cutSeg" aria-label="Cutaway">
+    <div class="seg-thumb"></div>
+    <button data-v="none" title="Whole urinary system"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M14.7 3.5c3.3 0 5.3 3.1 5.3 6.7s-2 6.8-5.3 6.8c-1.7 0-2.7-1-2.7-2.5 0-1.3 1-2 1-4.3s-1-3-1-4.3c0-1.4 1-2.4 2.7-2.4Z"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="open" title="Opened — slice the kidneys, ureters and bladder to see inside"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M6.5 7.5l2 1.5M6 11h2.5M6.5 14.5l2-1.5" opacity=".7"/><path d="M14 4v13" opacity=".7"/></svg><span class="t t2">Opened</span></button>
+  </div>
+  <div class="dock-sep"></div>
+  <button class="dock-btn on" id="labelsBtn" title="Labels" aria-pressed="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 12.6V4.5A1.5 1.5 0 0 1 4.5 3h8.1a1.5 1.5 0 0 1 1 .44l7 7a1.5 1.5 0 0 1 0 2.12l-8.1 8.1a1.5 1.5 0 0 1-2.12 0l-7-7A1.5 1.5 0 0 1 3 12.6Z"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></svg><span class="t">Labels</span></button>
+  <button class="dock-btn" id="moveBtn" title="Move mode: drag to slide the model up, down and sideways (M)" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span class="t">Move</span></button>
+  <button class="dock-btn" id="rotateBtn" title="Auto-rotate" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+  <button class="dock-btn" id="layersBtn" title="Layers" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5" opacity=".6"/></svg></button>
+  <button class="dock-btn" id="resetBtn" title="Reset view"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8.5 8.5 0 1 1-.5 5"/><path d="M4 4v5h5"/></svg></button>
+</nav>
+
+<div id="layers" class="glass" role="dialog" aria-label="Layers">
+  <h4>Layers</h4>
+  <div id="layerList"></div>
+  <h4>Body · Female or male</h4>
+  <div class="task-chips" id="sexChips">
+    <button data-s="f">Female</button><button data-s="m">Male</button>
+  </div>
+  <h4>Follow a drop · Tap a stop</h4>
+  <div class="task-chips" id="tripChips">
+    <button data-t="nephron">Nephron</button><button data-t="pelvis">Renal pelvis</button><button data-t="ureter">Ureter</button>
+    <button data-t="bladder">Bladder</button><button data-t="urethra">Urethra</button>
+  </div>
+  <p class="trip-note" id="tripNote">The glowing dots are urine (yellow) and blood (red and blue). Watch the bladder fill and empty. Tap a stop to fly there.</p>
+</div>
+
+<div class="modal" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <div class="modal-card glass">
+    <h2 id="aboutTitle">Urinary Atlas</h2>
+    <p>An interactive 3D model of the human urinary system for educators, students, clinical trainers and curious learners. Follow a drop from the filters of the kidney to the outside world, watch the ureters squeeze and the bladder fill and empty, and compare healthy and diseased organs side by side.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom</span></div>
+      <div><i>🎯</i><span><b>Tap any structure</b> or label to learn about it</span></div>
+      <div><i>✂️</i><span><b>Opened</b> slices the kidneys, ureters, bladder and urethra through their middle, so you can see the pyramids, calyces and bladder lining</span></div>
+      <div><i>🧅</i><span>Open <b>Layers</b> to hide the skeleton or blood vessels, or switch between a <b>female</b> and <b>male</b> body</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>🧪</i><span>See a <b>urine dipstick</b>, <b>kidney blood tests</b> and which <b>jobs of the kidneys</b> are affected</span></div>
+      <div><i>💧</i><span>In <b>Layers</b>, tap a stop under <b>Follow a drop</b> to see what happens there</span></div>
+    </div>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care for severe pain in the side or back, fever with back pain, being unable to pass urine, or visible blood in the urine. Anatomy is simplified, organs are not to exact scale, the bladder fills far faster than in real life and the nephron close-up is greatly magnified; colors are for teaching. Test values are typical examples, not reference ranges for diagnosis.</p>
+    <button class="btn" id="aboutClose">Get started</button>
+  </div>
+</div>
+
+<div id="loader"><div class="ld">
+  <div class="ld-mark"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 3.5C6 3.5 4 6.6 4 10.2s2 6.8 5.3 6.8c1.7 0 2.7-1 2.7-2.5 0-1.3-1-2-1-4.3s1-3 1-4.3c0-1.4-1-2.4-2.7-2.4Z"/><path d="M14.7 3.5c3.3 0 5.3 3.1 5.3 6.7s-2 6.8-5.3 6.8c-1.7 0-2.7-1-2.7-2.5 0-1.3 1-2 1-4.3s-1-3-1-4.3c0-1.4 1-2.4 2.7-2.4Z" opacity=".55"/><path d="M10.5 13.5 11.2 20.5M13.5 13.5 12.8 20.5" opacity=".8"/></svg></div>
+  <h1>Urinary Atlas</h1><p id="ldMsg">Preparing the 3D model…</p><div class="ld-bar"><i></i></div>
+</div></div>
+
+<script>
+// Fallback if the 3D engine cannot load (offline, blocked CDN, very old browser)
+setTimeout(function(){ if(!window.__atlasReady){ var m=document.getElementById('ldMsg'); if(m) m.innerHTML='Still loading… If this persists, check your internet connection<br>or open this page in an up-to-date browser.'; } }, 9000);
+</script>
+
+<script type="module">
+/* ===================== Atlas kit · core ===================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------------------------------------------------------------------
+   Helpers
+   --------------------------------------------------------------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const isMobile = () => matchMedia('(max-width: 760px)').matches;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* Shared UI icons. Organs add their condition icons to ICONS.d */
+const ICONS = {
+  chev: '<svg class="chev" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 6 6-6 6"/></svg>',
+  check: '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 6.5 2.5 2.5L10 3"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg>',
+  target: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>',
+  play: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>',
+  pause: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
+  d: {},
+};
+
+/* ---------------------------------------------------------------------
+   Renderer, scene, camera, lights
+   --------------------------------------------------------------------- */
+const canvas = $('#gl');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+} catch (e) {
+  $('#ldMsg').textContent = 'Sorry — 3D graphics (WebGL) are not available on this device or browser.';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile() ? 1.75 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.localClippingEnabled = true;
+renderer.setClearColor(0x000000, 0);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
+camera.position.set(7.5, 3.2, 12);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = true;          // right-drag (or two fingers) always slides the view; the Move button makes left-drag slide too
+controls.screenSpacePanning = true;
+controls.panSpeed = 0.9;
+controls.rotateSpeed = 0.85;
+controls.zoomSpeed = 0.9;
+controls.minDistance = 0.9;
+controls.maxDistance = 14;
+controls.autoRotateSpeed = 0.7;
+
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x1a120c, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.1); key.position.set(3, 4, 5); scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fb4ff, 1.3); rim.position.set(-4, 2.5, -3.5); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffe2c8, 0.65); fill.position.set(-3, -2, 4); scene.add(fill);
+const under = new THREE.DirectionalLight(0xffffff, 0.35); under.position.set(2, -4, -1); scene.add(under);
+
+/* ---------------------------------------------------------------------
+   Cutaways: three world-space clip planes. Each keeps the side where
+   coordinate <= constant. Organs define CUTS = { name: { x, y, z } }
+   (omitted axes stay at 3 = no cut) and pick a clip set per material.
+   --------------------------------------------------------------------- */
+const planeX = new THREE.Plane(V3(-1, 0, 0), 3);
+const planeY = new THREE.Plane(V3(0, -1, 0), 3);
+const planeZ = new THREE.Plane(V3(0, 0, -1), 3);
+const CLIP_ALL = [planeX, planeY, planeZ], CLIP_X = [planeX], NO_CLIP = [];
+const clipCur = { x: 3, y: 3, z: 3 };
+
+function mat(opts, clip = CLIP_ALL, Cls = THREE.MeshPhysicalMaterial) { const m = new Cls(opts); m.clippingPlanes = clip; return m; }
+function canvasTex(cv, srgb = true) { const t = new THREE.CanvasTexture(cv); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAX_ANISO; return t; }
+function makeDotTexture() {
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S); return canvasTex(cv, false);
+}
+function makeShadowTexture() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.5, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S); return canvasTex(cv, false);
+}
+const DOT = makeDotTexture();
+
+/* Variable-radius tube with outward normals */
+function vtube(curve, rFn, segs = 120, radial = 24) {
+  const fr = curve.computeFrenetFrames(segs, false);
+  const pos = [], nor = [], idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, p = curve.getPointAt(t), N = fr.normals[i], B = fr.binormals[i], r = rFn(t);
+    for (let j = 0; j <= radial; j++) {
+      const a = j / radial * TAU, c = Math.cos(a), s = Math.sin(a);
+      const nx = c * N.x + s * B.x, ny = c * N.y + s * B.y, nz = c * N.z + s * B.z;
+      pos.push(p.x + r * nx, p.y + r * ny, p.z + r * nz); nor.push(nx, ny, nz);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) {
+    const a = i * (radial + 1) + j, b = a + 1, c = a + radial + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx); return g;
+}
+const curve = pts => new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V3(...p)), false, 'centripetal');
+function lumpy(geo, amp, seed = 1) {
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const l = v.length();
+    const n = Math.sin(v.x * 7.1 + seed) * Math.sin(v.y * 6.3 + seed * 2) * Math.sin(v.z * 5.7 + seed * 3) + 0.5 * Math.sin(v.x * 15 + v.y * 11 + seed);
+    v.multiplyScalar((l + amp * n) / l); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals(); return geo;
+}
+
+/* ---------------------------------------------------------------------
+   Model registry. Organs add meshes to `model` and register them:
+   addPart(key, mesh, layer?) makes a mesh pickable as PARTS[key];
+   a mesh may instead carry userData.partAt(localPoint) → key.
+   addLayer(layer, obj) lets the Layers popover toggle it.
+   --------------------------------------------------------------------- */
+const model = new THREE.Group(); scene.add(model);
+const partMeshes = {}; const pickables = []; const layerObjs = {};
+function addPart(key, obj, layer) { (partMeshes[key] ||= []).push(obj); obj.userData.part = key; pickables.push(obj); if (layer) (layerObjs[layer] ||= []).push(obj); }
+function addPickable(obj, layer) { pickables.push(obj); if (layer) (layerObjs[layer] ||= []).push(obj); }
+function addLayer(layer, obj) { (layerObjs[layer] ||= []).push(obj); }
+function contactShadow(w, d, y, z = 0, opacity = 0.6) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: makeShadowTexture(), transparent: true, depthWrite: false, opacity }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); model.add(m); return m;
+}
+
+/* ===================== Organ: urinary ===================== */
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+
+/* =====================================================================
+   Urinary Atlas — organ module for the Atlas kit (see atlas-kit/README.md)
+   Model space: x → patient's left (viewer's right), y → up, z → anterior.
+   About 1 unit ≈ 16 cm; the groin is near y = 0, the lower ribs near y = 2.6.
+   ===================================================================== */
+const CONFIG = {
+  id: 'urinary', heroView: 'hero', introCut: 'none', resetCut: 'none', quizCut: 'none',
+  defaultDisease: 'stones', glass: ['skeleton'], minorDist: 7.5,
+  quizPool: ['leftKidney', 'rightKidney', 'cortex', 'medulla', 'calyces', 'adrenal', 'glomerulus', 'tubules', 'collectingDuct', 'ureters', 'bladder', 'sphincters', 'urethra', 'renalArtery', 'renalVein', 'aorta', 'skeleton'],
+  quizLayers: ['body', 'kidneys', 'tract', 'vessels', 'zoom'],
+  conditionGroups: [
+    ['Blockage', ['stones', 'bph']],
+    ['Infection', ['uti']],
+    ['Kidney disease', ['ckd', 'pkd']],
+    ['Cancer', ['bladderCa']],
+  ],
+  state: { trip: null, sex: 'f' },
+};
+/* "Opened" is not one flat plane: each kidney is cut along its own coronal plane, and the
+   ureters, bladder and urethra are each split through their own middle (see OPEN below). */
+const CUTS = { none: {}, open: {} };
+
+
+/* =====================================================================
+   Content
+   ===================================================================== */
+const PARTS = {
+  leftKidney: { name: 'Left Kidney', group: 'Kidneys', c: '#d0654f', tag: 'A bean-shaped filter beside the spine',
+    about: `A bean-shaped organ about 11 cm long — roughly the size of a fist — tucked against the back muscles under the lowest ribs. Its notch, the <b>hilum</b>, faces the spine: the renal artery, renal vein and the start of the ureter pass through it. A tough capsule and a cushion of fat surround it.`,
+    fn: `Cleans the blood about 300 times a day. Its million or so <b>nephrons</b> filter the blood, take back what the body needs and turn the rest into urine. It also helps control blood pressure, makes the hormone that tells the bone marrow to make red blood cells (EPO) and activates vitamin D.`,
+    clin: `Because the kidneys sit high at the back, kidney pain is felt in the flank, just below the ribs. The left renal vein crosses in front of the aorta on its way to the vena cava.`,
+    facts: [['≈ 11 cm', 'Long'], ['≈ 150 g', 'Weight'], ['≈ 1 million', 'Nephrons'], ['T12–L3', 'Level of the spine']],
+    view: 'kidneyL', cut: null },
+  rightKidney: { name: 'Right Kidney', group: 'Kidneys', c: '#d0654f', tag: 'Sits a little lower than the left',
+    about: `A mirror image of the left kidney, but usually 1–2 cm lower because the liver sits above it. Its short renal vein drains straight into the inferior vena cava, and its renal artery passes behind the vena cava.`,
+    fn: `Shares the work equally with the left: together the kidneys filter about 180 litres of fluid a day and make only 1–2 litres of urine.`,
+    clin: `One healthy kidney can do the work of two, so people who donate a kidney live normal lives. A kidney infection (pyelonephritis) usually affects one side, causing fever and flank pain.`,
+    facts: [['1–2 cm', 'Lower than the left'], ['≈ 20%', 'Of the heart’s output (both)'], ['One', 'Is enough to live'], ['Behind', 'The gut lining']],
+    view: 'kidneyR', cut: null },
+  cortex: { name: 'Renal Cortex', group: 'Inside the kidney', c: '#e08470', tag: 'Outer layer where the blood is filtered',
+    about: `The outer, grainy layer of the kidney, just under the capsule — choose Opened to see it in a slice. It dips between the pyramids as the <b>renal columns</b>. It holds all the glomeruli and most of the coiled tubules.`,
+    fn: `Where the blood is filtered: about a fifth of the plasma flowing through the glomeruli leaks out as filtrate, which then runs through the tubules.`,
+    clin: `In chronic kidney disease the cortex thins and scars, so the kidneys shrink — an ultrasound shows small, bright kidneys.`,
+    facts: [['≈ 1 cm', 'Thick'], ['All', 'The glomeruli'], ['Renal columns', 'Between pyramids'], ['Capsule', 'Tough outer coat']],
+    view: 'kidneyOpen', cut: 'open' },
+  medulla: { name: 'Renal Medulla (Pyramids)', group: 'Inside the kidney', c: '#b8404f', tag: 'Striped cones that concentrate urine',
+    about: `The inner part of the kidney forms 8–18 cone-shaped <b>renal pyramids</b>, striped by the loops of Henle and collecting ducts running through them. Each tip — a <b>papilla</b> — points into a cup-shaped minor calyx.`,
+    fn: `Builds up a very salty zone deep in the medulla, so water can be drawn out of the collecting ducts. This lets you make concentrated urine when you are short of water.`,
+    clin: `Some medicines (such as long-term high-dose painkillers) and sickle cell disease can damage the papillae, which may break off and block the ureter.`,
+    facts: [['8–18', 'Pyramids'], ['Papilla', 'Tip of each'], ['Up to 4×', 'Saltier than blood'], ['Striped', 'By tubules']],
+    view: 'kidneyOpen', cut: 'open' },
+  calyces: { name: 'Calyces & Renal Pelvis', group: 'Inside the kidney', c: '#f0d58a', tag: 'The funnel that collects urine',
+    about: `Urine drips from each papilla into a <b>minor calyx</b>. Minor calyces join into 2–3 <b>major calyces</b>, which merge into the <b>renal pelvis</b> — a funnel in the hilum that narrows into the ureter. Pale fat fills the space around them (the renal sinus).`,
+    fn: `Smooth muscle in their walls contracts in waves, pushing urine on toward the ureter.`,
+    clin: `If urine can’t drain — for example because a stone is stuck in the ureter — the calyces and pelvis balloon (hydronephrosis). Most kidney stones form here.`,
+    facts: [['8–18', 'Minor calyces'], ['2–3', 'Major calyces'], ['≈ 5–7 mL', 'Pelvis volume'], ['Hilum', 'Where it leaves']],
+    view: 'kidneyOpen', cut: 'open' },
+  adrenal: { name: 'Adrenal Glands', group: 'Kidneys', c: '#f0b54a', tag: 'Hormone glands on top of each kidney',
+    about: `Small yellow glands capping each kidney — triangular on the right, crescent-shaped on the left. They are not part of the urinary system, but sit inside the same fat.`,
+    fn: `The outer cortex makes cortisol (a stress hormone) and <b>aldosterone</b>, which tells the kidneys to hold on to salt and water. The inner medulla releases adrenaline.`,
+    clin: `A tumor that makes too much aldosterone causes high blood pressure and low potassium. Adrenaline-making tumors cause attacks of pounding heart, headache and sweating.`,
+    facts: [['≈ 5 g', 'Each'], ['Aldosterone', 'Salt & water'], ['Cortisol', 'Stress hormone'], ['Adrenaline', 'Fight or flight']],
+    view: 'adrenal', cut: null },
+  glomerulus: { name: 'Glomerulus & Bowman’s Capsule', group: 'Nephron (close-up)', c: '#ff6b6b', tag: 'The filter at the start of every nephron',
+    about: `A tight knot of leaky capillaries (red) cupped by the glassy <b>Bowman’s capsule</b> — shown in the magnified close-up. Blood enters by a wider <b>afferent arteriole</b> and leaves by a narrower <b>efferent arteriole</b>, which keeps the pressure inside high.`,
+    fn: `Pushes water, salts, sugar and waste out of the blood into the capsule, while blood cells and proteins stay behind. Together your glomeruli filter about 125 mL a minute — the <b>GFR</b>.`,
+    clin: `Diabetes and high blood pressure slowly scar the glomeruli. Damaged filters leak protein into the urine — often the first sign of kidney disease.`,
+    facts: [['≈ 125 mL/min', 'Filtered (GFR)'], ['180 L', 'Filtered a day'], ['≈ 1 million', 'Per kidney'], ['0.2 mm', 'Across']],
+    view: 'nephron', cut: null },
+  tubules: { name: 'Renal Tubule', group: 'Nephron (close-up)', c: '#f2a65a', tag: 'Takes back what the body needs',
+    about: `A long, thin tube leading from the capsule: the coiled <b>proximal tubule</b>, the hairpin <b>loop of Henle</b> that dips down into the medulla, and the coiled <b>distal tubule</b>, which comes back to touch its own glomerulus.`,
+    fn: `Takes back about 99% of the filtrate — all the sugar and amino acids and most of the salt and water — into the surrounding capillaries (blue dots). It also pushes extra acid, potassium and some drugs into the urine.`,
+    clin: `When blood sugar is very high, the tubules can’t take all the glucose back, so it spills into the urine — a classic sign of diabetes. Diuretic medicines work by blocking salt reabsorption here.`,
+    facts: [['≈ 99%', 'Of filtrate taken back'], ['Loop of Henle', 'Concentrates urine'], ['All', 'Glucose taken back'], ['Diuretics', 'Act here']],
+    view: 'nephron', cut: null },
+  collectingDuct: { name: 'Collecting Duct', group: 'Nephron (close-up)', c: '#e6c25a', tag: 'Final adjustment of water',
+    about: `Many nephrons drain into each collecting duct, which runs down through a pyramid and empties at the papilla into a minor calyx.`,
+    fn: `The hormone <b>ADH</b> (antidiuretic hormone) opens water channels in its wall. When you are dehydrated more water is pulled back, so urine is dark and concentrated; when you drink a lot, little is taken back and urine is pale.`,
+    clin: `Alcohol blocks ADH, so you pass more urine. In diabetes insipidus ADH is missing or ignored, and people pass large amounts of dilute urine.`,
+    facts: [['ADH', 'Controls it'], ['Aquaporins', 'Water channels'], ['Pale or dark', 'Urine'], ['Papilla', 'Where it empties']],
+    view: 'nephron', cut: null },
+  ureters: { name: 'Ureters', group: 'Urinary tract', c: '#f3d36b', tag: 'Muscular tubes that carry urine to the bladder',
+    about: `Two tubes about 25–30 cm long and 3–4 mm wide. Each runs down the back of the abdomen, crosses the iliac blood vessels at the rim of the pelvis and tunnels through the bladder wall at an angle.`,
+    fn: `Waves of muscle contraction (peristalsis) squeeze urine down in small spurts every few seconds — watch the bulges travel. The angled tunnel works as a valve, so urine can’t flow back up when the bladder squeezes.`,
+    clin: `Kidney stones tend to get stuck at three narrow points: where the pelvis joins the ureter, where it crosses the iliac vessels, and where it enters the bladder. This causes severe, wave-like pain from flank to groin.`,
+    facts: [['25–30 cm', 'Long'], ['3–4 mm', 'Wide'], ['1–5', 'Waves a minute'], ['3', 'Narrow points']],
+    view: 'ureter', cut: null },
+  bladder: { name: 'Urinary Bladder', group: 'Urinary tract', c: '#f2a1a0', tag: 'A stretchy bag that stores urine',
+    about: `A hollow, muscular bag behind the pubic bone. Empty, it is a flattened bowl; as it fills it rises like a dome into the abdomen — watch it fill and empty. Inside, folds called <b>rugae</b> let it stretch, except for a smooth triangle — the <b>trigone</b> — between the two ureter openings and the urethra (choose Opened).`,
+    fn: `Stores urine until a convenient time. Stretch sensors signal the brain at about 150–250 mL, and the urge becomes strong at 400–500 mL. To pass urine, the <b>detrusor muscle</b> in its wall squeezes while the sphincters relax.`,
+    clin: `Cystitis (bladder infection) makes the lining red and sore, causing burning and frequent urges. Painless blood in the urine can be a sign of bladder cancer and should always be checked.`,
+    facts: [['400–600 mL', 'Capacity'], ['≈ 200 mL', 'First urge'], ['Detrusor', 'Wall muscle'], ['Trigone', 'Smooth triangle']],
+    view: 'bladder', cut: null },
+  sphincters: { name: 'Urinary Sphincters', group: 'Urinary tract', c: '#ff8f8f', tag: 'Rings of muscle that keep urine in',
+    about: `Two rings around the urethra: the <b>internal sphincter</b> of smooth muscle at the bladder neck, and the <b>external sphincter</b> of skeletal muscle in the pelvic floor just below it.`,
+    fn: `The internal sphincter closes automatically; the external one is under your control. Watch both open while the bladder empties.`,
+    clin: `Weak pelvic floor muscles after childbirth or prostate surgery can cause leaks when you cough or laugh (stress incontinence). Pelvic floor exercises help.`,
+    facts: [['2', 'Sphincters'], ['Internal', 'Automatic'], ['External', 'Voluntary'], ['Pelvic floor', 'Supports them']],
+    view: 'urethra', cut: null },
+  urethra: { name: 'Urethra', group: 'Urinary tract', c: '#f6c58a', tag: 'The tube that carries urine out of the body',
+    about: `Female: a short tube about 4 cm long that opens just in front of the vagina. Male: about 20 cm long, running through the prostate and the penis. Switch between the two in <b>Layers</b>.`,
+    fn: `Carries urine from the bladder out of the body. In males it also carries semen.`,
+    clin: `Because the female urethra is so short, bacteria reach the bladder easily, so bladder infections are much more common in women. In men, an enlarged prostate can squeeze the urethra.`,
+    facts: [['≈ 4 cm', 'Female'], ['≈ 20 cm', 'Male'], ['Meatus', 'Outer opening'], ['Shorter', 'More infections']],
+    view: 'urethra', cut: null },
+  prostate: { name: 'Prostate Gland', group: 'Urinary tract', c: '#64d2ff', tag: 'Walnut-sized gland around the male urethra',
+    about: `A gland about the size of a walnut just below the male bladder, wrapped around the first part of the urethra. (Choosing it shows the male body.)`,
+    fn: `Makes a milky fluid that forms part of semen and helps sperm survive. Muscle in it closes the bladder neck during ejaculation.`,
+    clin: `It slowly grows from middle age (benign prostatic hyperplasia), squeezing the urethra so the stream becomes weak. Prostate cancer is one of the most common cancers in men.`,
+    facts: [['≈ 20 g', 'Weight'], ['≈ 4 cm', 'Across'], ['≈ 50%', 'Enlarged by age 60'], ['PSA', 'Blood test']],
+    view: 'prostate', cut: null },
+  renalArtery: { name: 'Renal Arteries', group: 'Blood supply', c: '#ff5a64', tag: 'Bring a fifth of the heart’s output to the kidneys',
+    about: `Short, wide arteries branching from the side of the aorta at about the first lumbar vertebra. The right one passes behind the inferior vena cava. Inside the kidney they divide into interlobar arteries between the pyramids and arcuate arteries along their bases — choose Opened.`,
+    fn: `Carry about 1.2 litres of blood a minute — more for their size than almost any other organ — because the kidneys’ job is to clean it.`,
+    clin: `A narrowed renal artery (renal artery stenosis) makes the kidney sense low pressure, so it releases renin and pushes blood pressure up.`,
+    facts: [['≈ 1.2 L/min', 'Blood flow'], ['L1', 'Level'], ['≈ 20–25%', 'Of the heart’s output'], ['Renin', 'Raises pressure']],
+    view: 'vessels', cut: null },
+  renalVein: { name: 'Renal Veins', group: 'Blood supply', c: '#5a7dff', tag: 'Return cleaned blood to the vena cava',
+    about: `Drain each kidney into the inferior vena cava. The left renal vein is about three times longer and crosses in front of the aorta.`,
+    fn: `Return filtered blood — with less waste and the right amount of water and salt — toward the heart.`,
+    clin: `The left renal vein can be squeezed between the aorta and the artery above it (“nutcracker syndrome”), causing blood in the urine and flank pain.`,
+    facts: [['Left', 'About 3× longer'], ['In front', 'Of the aorta (left)'], ['IVC', 'Where they drain'], ['Cleaned', 'Blood']],
+    view: 'vessels', cut: null },
+  aorta: { name: 'Aorta & Vena Cava', group: 'Blood supply', c: '#d64550', tag: 'The great vessels beside the spine',
+    about: `The <b>abdominal aorta</b> (red) runs down just left of the midline and splits into the common iliac arteries at the 4th lumbar vertebra. The <b>inferior vena cava</b> (blue) runs up on the right.`,
+    fn: `Bring oxygen-rich blood to — and take used blood from — the kidneys, pelvis and legs.`,
+    clin: `The ureters cross the iliac vessels at the rim of the pelvis, a common place for stones to get stuck. A swelling of the aorta (aneurysm) can press on nearby structures.`,
+    facts: [['L4', 'Aorta splits'], ['≈ 2 cm', 'Aorta wide'], ['IVC', 'Largest vein'], ['Iliac', 'Branches to the legs']],
+    view: 'vessels', cut: null },
+  skeleton: { name: 'Ribs, Spine & Pelvis', group: 'Body', c: '#efe4d2', tag: 'Bones that shelter the urinary organs',
+    about: `The 11th and 12th ribs and thick back muscles shield the upper kidneys, with the lumbar spine between them. Lower down, the bowl of the pelvis surrounds the bladder, with the pubic bone just in front of it.`,
+    fn: `Protect the kidneys and bladder, and give landmarks for finding them.`,
+    clin: `Tapping over the angle between the 12th rib and the spine hurts when a kidney is infected or blocked. A broken pelvis can tear the bladder or urethra.`,
+    facts: [['11th & 12th', 'Floating ribs'], ['5', 'Lumbar vertebrae'], ['Pubic bone', 'In front of the bladder'], ['Kidney angle', 'Tenderness test']],
+    view: 'back', cut: null },
+};
+
+/* Jobs of the kidneys: share of normal function lost at full severity */
+const JOBS = [['filter', 'Filtering waste'], ['water', 'Balancing water'], ['salts', 'Balancing salts & acid'], ['bp', 'Controlling blood pressure'], ['epo', 'Making red blood cells'], ['drain', 'Draining & emptying urine']];
+/* Urine dipstick pads: [key, name, negative color, strongly positive color] */
+const PADS = [['blood', 'Blood', '#e6d36d', '#2e6b39'], ['protein', 'Protein', '#e2e276', '#2f8c7d'], ['glucose', 'Glucose', '#86cfe0', '#7a4524'], ['leuk', 'Leukocytes', '#f0e8cf', '#8a4b9e'], ['nitrite', 'Nitrite', '#f6efe4', '#e8629a']];
+
+/* egfr: kidney filtering at full severity (mL/min); sbp/dbp: blood pressure; dip: dipstick pads (0–1) */
+const DISEASES = {
+  stones: { name: 'Kidney Stones', short: 'Stones', c: '#e3b05b', part: 'ureters', where: 'Left kidney & ureter', tag: 'Crystals that harden and block the ureter',
+    stages: ['In the kidney', 'Passing', 'Stuck — blocked'],
+    overview: `Stones form when minerals in urine — most often calcium oxalate — crystallise and slowly grow. Small ones can sit quietly in the kidney; trouble starts when one drops into the ureter. The ureter’s spasms as it tries to push the stone along cause intense, wave-like pain. A stone stuck at a narrow point blocks the urine, which backs up and swells the kidney (hydronephrosis).`,
+    model: ['A stone forms in a calyx and drops into the renal pelvis (sliced open so you can see it)', 'It travels down the left ureter, which reddens and spasms around it', 'Stuck where the ureter enters the bladder: urine stops on that side, and the ureter, pelvis and calyces balloon'],
+    symptoms: ['Sudden, severe pain in the side and back, spreading to the groin', 'Pain that comes in waves', 'Blood in the urine', 'Nausea and vomiting', 'Needing to pass urine often'],
+    risks: ['Not drinking enough water', 'A diet high in salt or animal protein', 'Obesity', 'Hot climates', 'Family history', 'Previous stones'],
+    treatment: `Most stones under 5 mm pass on their own within a few weeks with pain relief, plenty of fluid and sometimes a medicine (tamsulosin) that relaxes the ureter. Larger stones can be broken up with shock waves, removed with a thin telescope, or bypassed with a stent. Drinking 2–3 litres a day helps prevent new ones.`,
+    facts: [['≈ 1 in 10', 'People in a lifetime'], ['< 5 mm', 'Usually pass alone'], ['Calcium', 'Most common type'], ['CT scan', 'Finds them']],
+    egfr: 78, sbp: 140, dbp: 88, dip: { blood: 0.85, leuk: 0.15 },
+    find: 'Tender over the angle between the back ribs and the spine; a CT scan shows the stone and a swollen kidney. Blood in the urine, often only seen on the dipstick.',
+    loss: { drain: 0.6, filter: 0.2, water: 0.1, salts: 0.1 },
+    view: 'ureterL', cut: 'open' },
+  uti: { name: 'Urinary Tract Infection', short: 'UTI', c: '#7fe08a', part: 'bladder', where: 'Bladder → right kidney', tag: 'Bacteria climb up into the bladder',
+    stages: ['Cystitis', 'Spreading up', 'Kidney infection'],
+    overview: `Most UTIs start when bacteria from the bowel, usually <i>E. coli</i>, enter the urethra and multiply in the bladder (cystitis). The bladder lining becomes red and irritated, so it signals to empty again and again. Untreated, the bacteria can climb a ureter to the kidney (pyelonephritis), causing fever and back pain — a more serious infection.`,
+    model: ['Bacteria (green dots) multiply in the bladder and its lining turns red', 'The bladder empties more often in small amounts; bacteria climb the right ureter', 'The right kidney swells and reddens with small spots of pus — pyelonephritis'],
+    symptoms: ['Burning when passing urine', 'Needing to go often and urgently', 'Cloudy or smelly urine', 'Pain low in the belly', 'Fever, chills and back pain (kidney infection)'],
+    risks: ['Female sex (short urethra)', 'Sexual activity', 'Not emptying the bladder fully', 'A urinary catheter', 'Pregnancy', 'Diabetes'],
+    treatment: `A short course of antibiotics usually clears cystitis in a few days. Kidney infections need longer treatment and sometimes hospital care. Drinking enough fluid, not holding urine for long and wiping from front to back help prevent them.`,
+    facts: [['≈ 1 in 2', 'Women in a lifetime'], ['E. coli', 'Usual cause'], ['Nitrite +', 'On the dipstick'], ['3–7 days', 'Antibiotics']],
+    egfr: 70, sbp: 112, dbp: 70, dip: { leuk: 1, nitrite: 1, blood: 0.55, protein: 0.3 },
+    find: 'Cloudy urine; the dipstick shows white blood cells (leukocytes) and nitrite made by bacteria. With a kidney infection: fever and a tender flank.',
+    loss: { drain: 0.45, filter: 0.25, salts: 0.1, water: 0.1 },
+    view: 'tract', cut: 'none' },
+  ckd: { name: 'Chronic Kidney Disease', short: 'CKD', c: '#ff9f6b', part: 'leftKidney', where: 'Both kidneys', tag: 'Slow, lasting loss of kidney filtering',
+    stages: ['Stage 2', 'Stage 3–4', 'Stage 5 (failure)'],
+    overview: `In chronic kidney disease, nephrons are lost a few at a time over years — most often because of diabetes or high blood pressure. The remaining ones work harder until they too wear out. Waste builds up in the blood, blood pressure rises, and the kidneys stop making enough of the hormone that drives red blood cell production. There are often no symptoms until most of the function is gone.`,
+    model: ['The glomeruli scar and leak protein into the filtrate (white dots in the close-up)', 'Both kidneys shrink and their surface becomes rough and pale', 'A thin cortex and few working nephrons — kidney failure'],
+    symptoms: ['Often none until late', 'Tiredness and weakness (anaemia)', 'Swollen ankles and puffy eyes', 'Foamy urine (protein)', 'Itching, nausea and poor appetite (late)', 'High blood pressure'],
+    risks: ['Diabetes', 'High blood pressure', 'Heart disease', 'Family history', 'Obesity and smoking', 'Age over 60'],
+    treatment: `Controlling blood sugar and blood pressure — with medicines such as ACE inhibitors and SGLT2 inhibitors — slows the damage. Diet changes limit salt and potassium. When the kidneys fail, dialysis (a machine or the lining of the belly filters the blood) or a kidney transplant takes over.`,
+    facts: [['≈ 1 in 10', 'Adults worldwide'], ['eGFR < 60', 'For 3+ months'], ['Diabetes', 'Leading cause'], ['Dialysis', 'Or transplant at stage 5']],
+    egfr: 10, sbp: 165, dbp: 98, dip: { protein: 0.9, blood: 0.3, glucose: 0.35 },
+    find: 'A raised creatinine and a low eGFR on a blood test, protein on the dipstick, high blood pressure and anaemia. An ultrasound shows small, bright kidneys.',
+    loss: { filter: 0.9, water: 0.6, salts: 0.7, bp: 0.7, epo: 0.75 },
+    view: 'kidneys', cut: 'none' },
+  pkd: { name: 'Polycystic Kidney Disease', short: 'PKD', c: '#c6a7ff', part: 'leftKidney', where: 'Both kidneys', tag: 'An inherited disease that fills the kidneys with cysts',
+    stages: ['Early', 'Enlarging', 'Advanced'],
+    overview: `Autosomal dominant polycystic kidney disease is passed down in families. Fluid-filled cysts bud off the tubules and grow throughout life. The kidneys can grow to several times their normal size and weigh several kilograms each, squeezing out healthy tissue so that kidney function falls, often by middle age.`,
+    model: ['Small cysts appear in both kidneys — one buds from the collecting duct in the close-up', 'The cysts grow and the kidneys enlarge', 'Huge, cyst-filled kidneys — choose Opened to see the cysts inside'],
+    symptoms: ['High blood pressure (often the first sign)', 'Pain in the back or side', 'Blood in the urine', 'Kidney stones and infections', 'A swollen belly (late)'],
+    risks: ['A parent with PKD (50% chance)', 'The PKD1 gene (more severe)', 'High blood pressure', 'Male sex (faster progression)'],
+    treatment: `Blood pressure control and plenty of water help. A medicine called tolvaptan can slow cyst growth in some people. Eventually many people need dialysis or a transplant. Family members can be checked with an ultrasound.`,
+    facts: [['≈ 1 in 1,000', 'People'], ['50%', 'Chance to pass it on'], ['Up to 4 kg', 'Kidney weight'], ['Ultrasound', 'Diagnosis']],
+    egfr: 28, sbp: 155, dbp: 95, dip: { blood: 0.5, protein: 0.3 },
+    find: 'Large, lumpy kidneys that can be felt through the belly; an ultrasound shows many cysts in both kidneys. High blood pressure.',
+    loss: { filter: 0.7, water: 0.4, salts: 0.45, bp: 0.6, epo: 0.25, drain: 0.1 },
+    view: 'kidneys', cut: 'none' },
+  bph: { name: 'Enlarged Prostate (BPH)', short: 'BPH', c: '#64d2ff', part: 'prostate', where: 'Prostate & bladder', tag: 'A growing prostate squeezes the male urethra',
+    stages: ['Mild', 'Moderate', 'Severe'],
+    overview: `Benign prostatic hyperplasia is a non-cancerous growth of the prostate that comes with age. As the gland enlarges it narrows the urethra running through it. The bladder must squeeze harder to push urine out, so its wall thickens into ridges, and it no longer empties completely. Severe blockage can push pressure back up to the kidneys.`,
+    model: ['The prostate grows and narrows the urethra (the male body is shown)', 'The bladder wall thickens into ridges, and urine stays behind after emptying', 'The bladder hardly empties, the stream is weak and both kidneys begin to swell'],
+    symptoms: ['A weak or stop-start stream', 'Trouble getting started', 'Dribbling at the end', 'Getting up at night to pass urine', 'Feeling the bladder isn’t empty', 'Sudden inability to pass urine (retention)'],
+    risks: ['Age over 50', 'Family history', 'Obesity', 'Diabetes and heart disease', 'Inactivity'],
+    treatment: `Mild symptoms can be watched. Alpha-blockers relax the muscle in the prostate within days; 5-alpha-reductase inhibitors shrink it over months. If medicines don’t help, surgery can remove the part that presses on the urethra.`,
+    facts: [['≈ 50%', 'Of men by 60'], ['≈ 90%', 'By 85'], ['Not cancer', 'Benign growth'], ['Nocturia', 'Passing urine at night']],
+    egfr: 62, sbp: 132, dbp: 82, dip: { blood: 0.2, leuk: 0.25 },
+    find: 'A smooth, enlarged prostate on examination; an ultrasound shows urine left in the bladder after passing urine. The PSA blood test may be a little raised.',
+    loss: { drain: 0.75, filter: 0.25, water: 0.1 },
+    view: 'prostate', cut: 'none' },
+  bladderCa: { name: 'Bladder Cancer', short: 'Bladder cancer', c: '#ff375f', part: 'bladder', where: 'Bladder lining', tag: 'A tumor grows from the bladder lining',
+    stages: ['Small growth', 'Growing', 'Invasive'],
+    overview: `Most bladder cancers start in the cells lining the inside of the bladder, often after years of exposure to chemicals from tobacco smoke that are filtered into the urine. Many begin as finger-like (papillary) growths on the lining. The most common first sign is painless blood in the urine. If it grows into the muscle wall it can spread to lymph nodes along the pelvic blood vessels.`,
+    model: ['A small, frond-like tumor grows on the bladder lining (opened to see inside)', 'It grows larger and bleeds into the urine (red dots)', 'It invades the wall, and lymph nodes beside the iliac vessels swell'],
+    symptoms: ['Painless blood in the urine', 'Needing to go often or urgently', 'Pain when passing urine', 'Pelvic or back pain (late)'],
+    risks: ['Smoking (about half of cases)', 'Chemicals in dyes, rubber and paint', 'Age over 55', 'Male sex', 'Long-term bladder irritation'],
+    treatment: `Early tumors are removed with a thin telescope passed up the urethra (cystoscopy), often followed by medicine placed in the bladder. Invasive cancers may need removal of the bladder, chemotherapy or radiotherapy. Regular check-ups catch any return early.`,
+    facts: [['Painless blood', 'Main sign'], ['≈ 50%', 'Linked to smoking'], ['Cystoscopy', 'Diagnosis'], ['Papillary', 'Most common shape']],
+    egfr: 85, sbp: 124, dbp: 78, dip: { blood: 1, protein: 0.25, leuk: 0.15 },
+    find: 'Blood on the dipstick even when the urine looks clear; a camera passed into the bladder (cystoscopy) shows the growth.',
+    loss: { drain: 0.4, filter: 0.1 },
+    view: 'bladderOpen', cut: 'open' },
+};
+
+const GROUPS = [
+  ['Kidneys', ['leftKidney', 'rightKidney', 'adrenal']],
+  ['Inside the kidney', ['cortex', 'medulla', 'calyces']],
+  ['Nephron (close-up)', ['glomerulus', 'tubules', 'collectingDuct']],
+  ['Urinary tract', ['ureters', 'bladder', 'sphincters', 'urethra', 'prostate']],
+  ['Blood supply', ['renalArtery', 'renalVein', 'aorta']],
+  ['Body', ['skeleton']],
+];
+
+const VIEWS = {
+  hero: { p: [2.9, 2.35, 6.7], t: [0.5, 1.45, 0] },
+  kidneys: { p: [0.9, 2.35, 3.4], t: [0, 2.0, -0.3] },
+  kidneyL: { p: [1.75, 2.45, 1.75], t: [0.46, 2.06, -0.33] },
+  kidneyR: { p: [-1.75, 2.35, 1.75], t: [-0.46, 1.96, -0.33] },
+  kidneyOpen: { p: [1.15, 2.25, 1.1], t: [0.46, 2.06, -0.32] },
+  adrenal: { p: [1.15, 2.75, 1.25], t: [0.36, 2.4, -0.3] },
+  back: { p: [1.2, 2.6, -3.7], t: [0, 1.95, -0.35] },
+  ureter: { p: [2.4, 1.75, 3.7], t: [0.12, 1.2, -0.1] },
+  ureterL: { p: [2.1, 1.85, 2.9], t: [0.3, 1.35, -0.15] },
+  tract: { p: [1.8, 1.8, 4.8], t: [0.05, 1.2, -0.05] },
+  bladder: { p: [1.15, 0.95, 2.1], t: [0, 0.52, 0.12] },
+  bladderOpen: { p: [0.35, 0.8, 1.85], t: [0, 0.5, 0.08] },
+  urethra: { p: [1.75, 0.55, 1.2], t: [0, 0.26, 0.24] },
+  prostate: { p: [1.3, 0.6, 1.45], t: [0, 0.38, 0.16] },
+  vessels: { p: [0.9, 2.3, 2.9], t: [0, 1.9, -0.2] },
+  nephron: { p: [2.35, 2.25, 1.75], t: [1.92, 2.03, 0] },
+};
+
+const LAYERS = [
+  ['body', 'Body outline & skeleton', '#9fb4d8', true], ['kidneys', 'Kidneys & adrenal glands', '#d0654f', true],
+  ['tract', 'Ureters, bladder & urethra', '#f3d36b', true], ['vessels', 'Blood vessels', '#ff5a64', true],
+  ['flow', 'Urine & blood flow', '#ffd60a', true], ['zoom', 'Nephron close-up', '#f2a65a', true],
+];
+
+Object.assign(ICONS.d, {
+  stones: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10.5 10 5.5l6.5 1.5 2.5 6-3.5 5.5-6.5-.5-3.5-4.5Z"/><path d="M10 9.5l2.5 1 1.5 3" opacity=".6"/></svg>',
+  uti: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="9" width="9" height="5" rx="2.5" transform="rotate(-25 8.5 11.5)"/><rect x="11" y="12" width="9" height="5" rx="2.5" transform="rotate(20 15.5 14.5)"/><path d="M5 17.5l-1.5 1.5M19.5 9.5 21 8" opacity=".6"/></svg>',
+  ckd: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5C7.5 5 5.5 8 5.5 11.5S7.5 18 11 18c1.6 0 2.5-1 2.5-2.3 0-1.2-.9-1.8-.9-4.2s.9-3 .9-4.2C13.5 6 12.6 5 11 5Z"/><path d="M18 8v8M15.5 13.5 18 16l2.5-2.5"/></svg>',
+  pkd: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3.5C7 3.5 4 7.5 4 12s3 8.5 8 8.5c2.2 0 3.4-1.3 3.4-3 0-1.6-1.1-2.4-1.1-5.5s1.1-3.9 1.1-5.5c0-1.7-1.2-3-3.4-3Z"/><circle cx="8.5" cy="9" r="1.8"/><circle cx="8" cy="14.5" r="2.2"/><circle cx="11.5" cy="17.5" r="1.2"/></svg>',
+  bph: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 3v6.5M12 14.5V21"/><path d="M11 9.5h2v5h-2z" fill="currentColor" opacity=".5"/></svg>',
+  bladderCa: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9c0-3 3-5 7-5s7 2 7 5c0 5-3.5 8-7 8s-7-3-7-8Z"/><path d="M12 17v3.5"/><path d="M8.5 12c.3-1.5 1.5-1.3 1.6-2.4.9.4 1.7-.4 2.4.4.6.9-.4 1.6.2 2.4-1.2.8-2 .2-2.7.9-.8-.6-1.6 0-1.5-1.3Z" fill="currentColor" opacity=".6"/></svg>',
+});
+
+
+/* =====================================================================
+   Building blocks
+   ===================================================================== */
+const uro = model;
+const TIME = { value: 0 };
+const OPEN = { value: 0 }; // 0 = whole, 1 = every structure opened along its own midline
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261222);
+const _q = new THREE.Vector3(), _w = new THREE.Vector3();
+
+/* Tube along a curve with twist-free (parallel-transport) frames */
+function tubeFrames(crv, n) {
+  const P = [], T = [], N = [], B = [];
+  for (let i = 0; i <= n; i++) { P.push(crv.getPointAt(i / n)); T.push(crv.getTangentAt(i / n).normalize()); }
+  const nrm = Math.abs(T[0].z) > 0.9 ? V3(1, 0, 0) : V3(0, 0, 1);
+  nrm.addScaledVector(T[0], -nrm.dot(T[0])).normalize();
+  const ax = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    if (i > 0) {
+      ax.crossVectors(T[i - 1], T[i]); const l = ax.length();
+      if (l > 1e-7) nrm.applyAxisAngle(ax.divideScalar(l), Math.acos(clamp(T[i - 1].dot(T[i]), -1, 1)));
+      nrm.addScaledVector(T[i], -nrm.dot(T[i])).normalize();
+    }
+    N.push(nrm.clone()); B.push(new THREE.Vector3().crossVectors(T[i], nrm));
+  }
+  return { P, T, N, B, n };
+}
+/* rFn(t, angle) → radius. Attributes: aT (curve parameter), aSide (front/back of the tube for the
+   Opened slice) and aR (local radius, used to narrow, widen or squeeze the tube) */
+function tubeGeo(F, rFn, radial = 16, tAttr = null) {
+  const pos = [], at = [], side = [], rr = [], idx = [], R = radial + 1, fw = new THREE.Vector3();
+  for (let i = 0; i <= F.n; i++) {
+    const t = i / F.n, p = F.P[i], N = F.N[i], B = F.B[i], T = F.T[i];
+    fw.set(0, 0, 1).addScaledVector(T, -T.z);
+    if (fw.lengthSq() < 0.04) fw.set(0, 1, 0).addScaledVector(T, -T.y);
+    fw.normalize();
+    const fn = N.dot(fw), fb = B.dot(fw);
+    for (let j = 0; j <= radial; j++) {
+      const a = j / radial * TAU, c = Math.cos(a), s = Math.sin(a), r = rFn(t, a);
+      pos.push(p.x + r * (c * N.x + s * B.x), p.y + r * (c * N.y + s * B.y), p.z + r * (c * N.z + s * B.z));
+      at.push(tAttr ?? t); side.push(c * fn + s * fb); rr.push(r);
+    }
+  }
+  for (let i = 0; i < F.n; i++) for (let j = 0; j < radial; j++) { const a = i * R + j, b = a + 1, c = a + R, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 1));
+  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
+  g.setAttribute('aR', new THREE.Float32BufferAttribute(rr, 1));
+  g.setIndex(idx); g.computeVertexNormals();
+  const nr = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let i = 0; i <= F.n; i++) {
+    v.fromBufferAttribute(nr, i * R); w.fromBufferAttribute(nr, i * R + radial); v.add(w).normalize();
+    nr.setXYZ(i * R, v.x, v.y, v.z); nr.setXYZ(i * R + radial, v.x, v.y, v.z);
+  }
+  return g;
+}
+const tube = (crv, rFn, segs = 60, radial = 16, tAttr = null) => tubeGeo(tubeFrames(crv, segs), typeof rFn === 'number' ? () => rFn : rFn, radial, tAttr);
+const closedCurve = pts => new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V3(...p)), true, 'centripetal');
+function fillAttr(geo, name, val) { if (!geo.attributes[name]) geo.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(val), 1)); return geo; }
+const withT = (geo, t = 0.5) => fillAttr(geo, 'aT', t);
+function smoothGeo(geo) { geo.deleteAttribute('uv'); geo.deleteAttribute('normal'); const g = mergeVertices(geo, 1e-5); g.computeVertexNormals(); return g; }
+const toModel = new THREE.Matrix4();
+function meshToModel(mesh) { mesh.updateWorldMatrix(true, false); return toModel.copy(mesh.matrixWorld).premultiply(new THREE.Matrix4().copy(uro.matrixWorld).invert()); }
+/* aSide for meshes that are not tubes: -1 at the back, +1 at the front of the mesh */
+function setSideFromBox(mesh) {
+  const m = meshToModel(mesh), g = mesh.geometry, P = g.attributes.position, v = new THREE.Vector3(), zs = new Float32Array(P.count);
+  let lo = 1e9, hi = -1e9;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); zs[i] = v.z; lo = Math.min(lo, v.z); hi = Math.max(hi, v.z); }
+  const c = (lo + hi) / 2, h = Math.max(1e-4, (hi - lo) / 2);
+  for (let i = 0; i < P.count; i++) zs[i] = (zs[i] - c) / h;
+  g.setAttribute('aSide', new THREE.BufferAttribute(zs, 1));
+}
+/* aSide from one cutting plane (through c, normal n, in model space): every part of a kidney is
+   sliced by the same plane, so the pyramids, calyces and vessels line up with the cut cortex */
+function setSidePlane(mesh, c, n, h) {
+  const m = meshToModel(mesh), g = mesh.geometry, P = g.attributes.position, v = new THREE.Vector3(), s = new Float32Array(P.count);
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); s[i] = clamp(v.sub(c).dot(n) / h, -1, 1); }
+  g.setAttribute('aSide', new THREE.BufferAttribute(s, 1));
+}
+const constSide = (geo, v) => { geo.setAttribute('aSide', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(v), 1)); return geo; };
+
+/* Tissue material: wet tissue, lining color on the inside (back faces), a flat cut face for solid
+   organs, inflammation along aT, narrowing / widening windows (via aR), peristaltic waves,
+   surface scarring (aBump) and the Opened slice */
+const GLSL_HEAD = `
+uniform float uSwell, uInfA, uInfB, uInfAmt;
+float win(float t, float a, float b) { return smoothstep(a - 0.03, a + 0.02, t) * (1.0 - smoothstep(b - 0.02, b + 0.03, t)); }
+float inflW(float t) { return smoothstep(uInfA - 0.04, uInfA + 0.01, t) * (1.0 - smoothstep(uInfB - 0.01, uInfB + 0.04, t)); }`;
+function tissueMat(color, { inner = null, cut = null, extra = {}, infl = '#e0182c' } = {}) {
+  const base = new THREE.Color(color);
+  const m = mat({ color: base, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.32, sheen: 0.22, sheenRoughness: 0.5,
+    sheenColor: base.clone().lerp(new THREE.Color('#ffffff'), 0.2), side: THREE.DoubleSide, ...extra });
+  const U = {
+    uNarrow: { value: 0 }, uNarA: { value: 0 }, uNarB: { value: 1 }, uDil: { value: 0 }, uDilA: { value: 0 }, uDilB: { value: 1 },
+    uPeri: { value: 0 }, uPeriK: { value: 3 }, uScar: { value: 0 },
+    uSwell: { value: 0 }, uInfA: { value: 0 }, uInfB: { value: 1 }, uInfAmt: { value: 0 }, uSolid: { value: cut ? 1 : 0 },
+    uInner: { value: new THREE.Color(inner || color) }, uInfC: { value: new THREE.Color(infl) }, uCutC: { value: new THREE.Color(cut || color) },
+  };
+  m.userData.U = U;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U, { uTime: TIME, uOpen: OPEN });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aT;\nattribute float aSide;\nattribute float aR;\nattribute float aBump;\nvarying float vT;\nvarying float vSide;\nuniform float uTime, uNarrow, uNarA, uNarB, uDil, uDilA, uDilB, uPeri, uPeriK, uScar;' + GLSL_HEAD)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vT = aT; vSide = aSide;
+transformed += objectNormal * uSwell * uInfAmt * inflW(aT);
+transformed -= objectNormal * aR * uNarrow * win(aT, uNarA, uNarB);
+transformed += objectNormal * aR * uDil * win(aT, uDilA, uDilB);
+float pw = fract(aT * uPeriK - uTime * 0.45);
+transformed += objectNormal * aR * uPeri * smoothstep(0.0, 0.06, pw) * (1.0 - smoothstep(0.06, 0.16, pw));
+transformed -= objectNormal * aBump * uScar;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vT;\nvarying float vSide;\nuniform float uSolid, uTime, uOpen;\nuniform vec3 uInner, uInfC, uCutC;' + GLSL_HEAD)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  if (vSide > 1.03 - 1.03 * uOpen) discard;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float iw = inflW(vT) * uInfAmt;
+  if (!gl_FrontFacing) diffuseColor.rgb = uInner * (uSolid > 0.5 ? 1.0 : 0.9 + 0.1 * sin(vT * 400.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uInfC, iw * 0.7);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += uInfC * iw * (0.12 + 0.06 * sin(uTime * 3.0));`)
+      .replace('#include <opaque_fragment>', `if (uSolid > 0.5 && !gl_FrontFacing) outgoingLight = mix(uCutC, uInfC, iw * 0.5) * (0.84 + 0.07 * sin(vT * 90.0));
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'utissue';
+  return m;
+}
+const setU = (mats, o) => mats.forEach(m => { const U = m.userData.U; for (const k in o) { if (U[k].value.isColor) U[k].value.set(o[k]); else U[k].value = o[k]; } });
+/* Any material that should also be sliced in the Opened view (glassy capsules, cysts, urine) */
+function sliceable(m) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uOpen = OPEN;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSide;\nvarying float vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = aSide;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide;\nuniform float uOpen;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vSide > 1.03 - 1.03 * uOpen) discard;');
+  };
+  m.customProgramCacheKey = () => 'uslice-' + m.transparent;
+  m.userData.slice = true;
+  return m;
+}
+/* Frosted glass shell: faint in the middle, brighter at the silhouette */
+function shellMat(color, a0, a1, tint = '0.5, 0.65, 1.0') {
+  const m = mat({ color, roughness: 0.35, transparent: true, depthWrite: false, side: THREE.FrontSide, envMapIntensity: 0.7 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+  float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.4);
+  diffuseColor.a = mix(${a0.toFixed(3)}, ${a1.toFixed(3)}, fr);
+  outgoingLight += vec3(${tint}) * fr * 0.22;
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `ushell-${a0}-${a1}-${tint}`;
+  return m;
+}
+function noise3(x, y, z) { return Math.sin(x * 11.3 + 1.7) * Math.sin(y * 9.1 + 0.4) * Math.sin(z * 13.7 + 2.2) + 0.5 * Math.sin(x * 23.1 - y * 17.3 + z * 7.9); }
+
+
+/* =====================================================================
+   Body outline and skeleton
+   ===================================================================== */
+const BODY_PROFILE = [[0, 0.0], [0.45, 0.02], [0.82, 0.15], [1.02, 0.45], [1.05, 0.8], [1.0, 1.3], [0.9, 1.8], [0.94, 2.3], [1.02, 2.75], [1.04, 3.05]];
+const bodyGeo = new THREE.LatheGeometry(BODY_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 72);
+{ const p = bodyGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * 0.66 - 0.03); bodyGeo.computeVertexNormals(); }
+const bodyMat = shellMat('#9fb4d8', 0.015, 0.2);
+const bodyShell = new THREE.Mesh(bodyGeo, bodyMat); bodyShell.renderOrder = 20; uro.add(bodyShell); addLayer('body', bodyShell);
+
+const boneMat = mat({ color: '#efe4d2', roughness: 0.55, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+const bones = [];
+const bone = (geo, setup) => { const m = new THREE.Mesh(geo, boneMat); m.renderOrder = 9; if (setup) setup(m); uro.add(m); addPart('skeleton', m, 'body'); bones.push(m); return m; };
+/* Spine: T9 – L5 (vertebral bodies, spinous and transverse processes) */
+const VERT_Y = { T9: 3.02, T10: 2.82, T11: 2.62, T12: 2.42, L1: 2.22, L2: 2.02, L3: 1.82, L4: 1.62, L5: 1.42 };
+for (const [k, y] of Object.entries(VERT_Y)) {
+  const lum = k[0] === 'L';
+  bone(new THREE.CylinderGeometry(lum ? 0.15 : 0.135, lum ? 0.155 : 0.14, 0.15, 24), m => m.position.set(0, y, -0.43));
+  bone(new THREE.BoxGeometry(0.045, 0.09, 0.15), m => { m.position.set(0, y - 0.03, -0.61); m.rotation.x = -0.35; });
+  bone(new THREE.BoxGeometry(lum ? 0.46 : 0.34, 0.035, 0.05), m => m.position.set(0, y + 0.01, -0.54));
+}
+/* Sacrum and coccyx: a curved, tapering plate */
+{
+  const g = new THREE.PlaneGeometry(1, 1, 10, 16), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i), v = 0.5 - p.getY(i);
+    p.setXYZ(i, u * 2 * lerp(0.25, 0.04, Math.pow(v, 0.9)), lerp(1.32, 0.62, v), -0.42 - 0.16 * Math.sin(v * 2.2) + 0.12 * v * v);
+  }
+  g.computeVertexNormals(); bone(g);
+}
+/* Floating ribs (11, 12) and the lower ribs (9, 10) curving round from the back */
+for (const [y, R, th1, drop] of [[3.02, 1.0, 2.35, 0.42], [2.82, 0.97, 2.2, 0.38], [2.62, 0.84, 1.75, 0.3], [2.42, 0.64, 1.25, 0.22]]) {
+  for (const s of [-1, 1]) {
+    const pt = th => V3(s * (0.12 + R * Math.sin(th)), y - drop * Math.pow(th / th1, 1.4), -0.62 * Math.cos(th) - 0.03);
+    bone(tube(curve([0.05, 0.4, 0.8, 1.2, 1.6, 2.0, th1].filter(t => t <= th1).map(pt)), t => 0.022 * (1 - 0.35 * smooth(0.6, 1, t)), 40, 8));
+  }
+}
+/* Hip bones: iliac wings, sockets, pubic rami and the pubic symphysis */
+for (const s of [-1, 1]) {
+  const g = new THREE.PlaneGeometry(1, 1, 24, 12), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, ph = lerp(2.8, 0.55, u), R = lerp(0.3, 0.74, v);
+    const y = lerp(0.62, 1.58 - 0.7 * (u - 0.45) * (u - 0.45), v);
+    p.setXYZ(i, s * (0.12 + R * Math.sin(ph)), y, R * Math.cos(ph) - 0.05);
+  }
+  g.computeVertexNormals(); bone(g);
+  bone(new THREE.TorusGeometry(0.09, 0.028, 10, 32), m => { m.position.set(s * 0.56, 0.5, 0.06); m.rotation.y = Math.PI / 2; });
+  bone(tube(closedCurve([[s * 0.52, 0.5, 0.18], [s * 0.3, 0.47, 0.36], [s * 0.07, 0.45, 0.42], [s * 0.07, 0.33, 0.42], [s * 0.2, 0.22, 0.3], [s * 0.36, 0.18, 0.12], [s * 0.48, 0.3, 0.02], [s * 0.53, 0.42, 0.08]]), 0.03, 80, 10));
+}
+bone(new THREE.BoxGeometry(0.06, 0.14, 0.06), m => m.position.set(0, 0.39, 0.43));
+
+
+/* =====================================================================
+   Kidneys: each built in its own frame (x → lateral, y → up, z → front) and
+   then tilted (upper pole toward the spine) and turned (hilum facing forward-in)
+   ===================================================================== */
+const KID = {
+  L: { c: V3(0.46, 2.08, -0.33), rz: 0.2, ry: 0.45, mirror: 1 },
+  R: { c: V3(-0.46, 1.98, -0.33), rz: -0.2, ry: -0.45, mirror: -1 },
+};
+const KW = 0.17, KH = 0.32, KD = 0.11; // half width, height and depth
+function kidneyShellGeo() {
+  const g = new THREE.SphereGeometry(1, 80, 60), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    let x = P.getX(i); const y = P.getY(i), z = P.getZ(i);
+    const med = Math.max(0, -x);
+    x += 0.62 * Math.exp(-(y * y) / 0.11) * med * med * Math.exp(-(z * z) / 0.5); // the hilum notch
+    x -= 0.12 * y * y;                                                             // bean curve
+    P.setXYZ(i, x * KW, y * KH, z * KD * (1 - 0.15 * y * y));
+  }
+  const s = smoothGeo(g), Q = s.attributes.position, bump = new Float32Array(Q.count);
+  for (let i = 0; i < Q.count; i++) bump[i] = 0.016 * Math.max(0, noise3(Q.getX(i) * 3, Q.getY(i) * 3, Q.getZ(i) * 3));
+  s.setAttribute('aBump', new THREE.BufferAttribute(bump, 1));
+  return s;
+}
+const bend = (x, y) => x - 0.12 * (y / KH) * (y / KH) * KW; // follow the bean curve inside
+const ringPt = (th, f) => V3(bend(f * KW * Math.cos(th), f * KH * Math.sin(th)), f * KH * Math.sin(th), 0);
+const PYR_TH = [-140, -105, -70, -35, 0, 35, 70, 105, 140].map(d => d * DEG);
+const PYR = PYR_TH.map(th => ({ th, base: ringPt(th, 0.78), apex: ringPt(th, 0.37) }));
+const spow = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+/* A renal pyramid: a wedge with a broad base that bulges toward the cortex, straight sides that
+   narrow toward the sinus and a rounded papilla. aT runs across the wedge, so the cut face shows
+   stripes (collecting ducts and loops) that converge on the papilla. */
+function pyramidGeo(P) {
+  const g = new THREE.SphereGeometry(1, 40, 28), Q = g.attributes.position, at = new Float32Array(Q.count);
+  const tan = ringPt(P.th - 0.01, 0.6).sub(ringPt(P.th + 0.01, 0.6)).normalize(), out = P.base.clone().sub(P.apex).normalize(), p = new THREE.Vector3();
+  for (let i = 0; i < Q.count; i++) {
+    const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i);
+    const X = spow(x, 0.55), Y = spow(y, y > 0 ? 0.35 : 0.75), Z = spow(z, 0.6), v = (1 - Y) / 2;
+    p.lerpVectors(P.base, P.apex, v).addScaledVector(tan, X * lerp(0.047, 0.017, Math.pow(v, 0.8))).addScaledVector(out, 0.014 * (1 - X * X) * Math.max(0, Y));
+    p.z = Z * KD * lerp(0.6, 0.26, v);
+    Q.setXYZ(i, p.x, p.y, p.z); at[i] = (X + 1) * 0.25;
+  }
+  g.setAttribute('aT', new THREE.BufferAttribute(at, 1));
+  return smoothGeo(g);
+}
+/* Right adrenal gland: a smooth, rounded pyramid whose hollow base caps the upper pole */
+function adrenalRGeo() {
+  const g = new THREE.SphereGeometry(1, 40, 30), Q = g.attributes.position;
+  for (let i = 0; i < Q.count; i++) {
+    const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i), h = (y + 1) / 2;
+    Q.setXYZ(i, x * lerp(1, 0.38, Math.pow(h, 1.3)) - 0.12 * h * h, y + 0.7 * (1 - x * x) * Math.max(0, -y), z * lerp(1, 0.62, h));
+  }
+  return smoothGeo(g);
+}
+const PELVIS_C = V3(-0.04, 0, -0.01), MAJ = { U: V3(0.0, 0.105, -0.01), D: V3(0.0, -0.105, -0.01) };
+const HILUM_A = V3(-0.06, 0.02, 0.0), HILUM_V = V3(-0.06, -0.01, -0.012);
+
+const kidMat = { L: tissueMat('#a2423a', { cut: '#bd6050', extra: { roughness: 0.36, clearcoat: 0.5 } }), R: tissueMat('#a2423a', { cut: '#bd6050', extra: { roughness: 0.36, clearcoat: 0.5 } }) };
+const medMat = tissueMat('#7f2a35', { cut: '#8f3443' });
+const calMat = tissueMat('#ead8bf', { inner: '#ecd27a' });
+const fatMat = tissueMat('#f0d48a', { cut: '#f1d995', extra: { roughness: 0.55 } });
+const adrMat = tissueMat('#e3a63c', { cut: '#cf9235' });
+const raMat = tissueMat('#e0505f', { cut: '#c03848', extra: { roughness: 0.35 } });
+const rvMat = tissueMat('#4f6fd8', { cut: '#3b58b8', extra: { roughness: 0.35 } });
+const cystMat = sliceable(mat({ color: '#efe2a8', roughness: 0.15, clearcoat: 1, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
+const pusMat = tissueMat('#f4e7b0', { cut: '#eedc98' });
+
+const kidneys = {};
+for (const side of ['L', 'R']) {
+  const K = KID[side], g = new THREE.Group(), core = new THREE.Group(), collect = new THREE.Group();
+  g.position.copy(K.c); g.rotation.set(0, K.ry, K.rz); g.scale.x = K.mirror;
+  uro.add(g); g.add(core); core.add(collect);
+  const shell = new THREE.Mesh(kidneyShellGeo(), kidMat[side]); core.add(shell);
+  addPart(side === 'L' ? 'leftKidney' : 'rightKidney', shell, 'kidneys');
+  shell.userData.partAt = (lp, h) => (OPEN.value > 0.5 && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(_q.subVectors(h.point, camera.position)) > 0) ? 'cortex' : (side === 'L' ? 'leftKidney' : 'rightKidney');
+  // renal pyramids: striped wedges whose rounded tips (papillae) point into the sinus
+  const pyr = new THREE.Mesh(mergeGeometries(PYR.map(pyramidGeo)), medMat); core.add(pyr); addPart('medulla', pyr, 'kidneys');
+  // renal sinus fat
+  const fat = new THREE.Mesh(withT(smoothGeo(new THREE.SphereGeometry(1, 32, 24))), fatMat); fat.scale.set(0.06, 0.14, 0.055); fat.position.set(-0.05, 0, -0.012); core.add(fat); addPart('calyces', fat, 'kidneys');
+  // calyces and the renal pelvis (one hollow system, sliced with the kidney)
+  const cg = [];
+  cg.push(tube(curve([PELVIS_C, V3(-0.1, -0.035, -0.012), V3(-0.16, -0.075, -0.014), V3(-0.21, -0.115, -0.016)]), t => lerp(0.052, 0.022, smooth(0, 1, t)), 30, 18));
+  for (const k of ['U', 'D']) cg.push(tube(curve([PELVIS_C, PELVIS_C.clone().lerp(MAJ[k], 0.5).add(V3(0.01, 0, 0)), MAJ[k]]), 0.026, 16, 14));
+  for (const P of PYR) {
+    const d = _q.subVectors(P.apex, P.base).normalize().clone(), end = P.apex.clone().addScaledVector(d, -0.02);
+    const from = end.y > 0.045 ? MAJ.U : end.y < -0.045 ? MAJ.D : PELVIS_C;
+    cg.push(tube(curve([from, from.clone().lerp(end, 0.5).add(V3(0, 0, 0.004)), end]), t => lerp(0.017, 0.034, smooth(0.62, 1, t)), 16, 14));
+  }
+  const cal = new THREE.Mesh(mergeGeometries(cg), calMat); collect.add(cal); addPart('calyces', cal, 'kidneys');
+  // interlobar arteries between the pyramids and arcuate arteries along their bases (veins just behind)
+  const ag = [], vg = [];
+  for (let i = 0; i < PYR.length - 1; i++) {
+    const thm = (PYR[i].th + PYR[i + 1].th) / 2;
+    for (const [arr, H, dz, r] of [[ag, HILUM_A, -0.004, 0.0085], [vg, HILUM_V, -0.024, 0.009]]) {
+      const S = ringPt(thm, 0.4).add(V3(0, 0, dz)), E = ringPt(thm, 0.79).add(V3(0, 0, dz));
+      arr.push(tube(curve([H, H.clone().lerp(S, 0.5).add(V3(0, 0, dz * 0.5)), S, E]), r, 24, 8));
+      const arc = []; for (let k = 0; k <= 8; k++) arc.push(ringPt(lerp(PYR[i].th, PYR[i + 1].th, k / 8), 0.825).add(V3(0, 0, dz)));
+      arr.push(tube(curve(arc), r * 0.75, 24, 7));
+    }
+  }
+  const ia = new THREE.Mesh(mergeGeometries(ag), raMat), iv = new THREE.Mesh(mergeGeometries(vg), rvMat);
+  core.add(ia, iv); addPart('renalArtery', ia, 'vessels'); addPart('renalVein', iv, 'vessels');
+  // adrenal gland on the upper pole (outside the core, so it does not swell with the kidney)
+  const adr = new THREE.Mesh(withT(side === 'R'
+    ? adrenalRGeo()
+    : tube(curve([[-0.01, 0.0, 0], [-0.06, -0.03, 0.005], [-0.1, -0.11, 0.012], [-0.11, -0.2, 0.016]]), t => 0.008 + 0.024 * Math.sin(Math.PI * Math.min(1, t * 1.1)), 24, 12)), adrMat);
+  if (side === 'R') { adr.scale.set(0.075, 0.07, 0.036); adr.rotation.z = 0.12; }
+  g.add(adr); addPart('adrenal', adr, 'kidneys');
+  // polycystic kidney disease: cysts on and inside the kidney
+  const cysts = [];
+  for (let i = 0; i < 30; i++) {
+    let d; do { d = V3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1); } while (d.lengthSq() > 1 || d.lengthSq() < 0.05 || (d.x < -0.3 && Math.abs(d.y) < 0.45));
+    d.normalize(); const f = i < 20 ? 0.9 : 0.55;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), cystMat);
+    m.position.set(bend(d.x * KW * f, d.y * KH * f), d.y * KH * f, d.z * KD * f); m.userData = { r: 0.03 + rnd() * 0.045, on: rnd() * 0.55 }; m.visible = false; m.renderOrder = 6;
+    core.add(m); addLayer('kidneys', m); cysts.push(m);
+  }
+  // kidney infection: small spots of pus on the surface
+  const pus = [];
+  for (let i = 0; i < 9; i++) {
+    const th = rnd() * TAU, ph = (rnd() - 0.5) * 2.2, d = V3(Math.cos(ph) * Math.abs(Math.cos(th)) + 0.3, Math.sin(ph), Math.cos(ph) * Math.sin(th)).normalize();
+    const m = new THREE.Mesh(withT(new THREE.SphereGeometry(1, 12, 10)), pusMat); m.position.set(bend(d.x * KW, d.y * KH), d.y * KH, d.z * KD).multiplyScalar(0.97);
+    m.userData.r = 0.012 + rnd() * 0.012; m.visible = false; core.add(m); addLayer('kidneys', m); pus.push(m);
+  }
+  g.updateMatrixWorld(true);
+  kidneys[side] = { g, core, collect, shell, pyr, fat, cal, ia, iv, adr, cysts, pus, n: V3(0, 0, 1).applyQuaternion(g.quaternion).normalize() };
+}
+/* model-space point of a kidney-frame point (at rest) */
+function kw(side, x, y, z) { const K = kidneys[side]; K.g.updateMatrixWorld(true); return V3(x, y, z).applyMatrix4(K.core.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(uro.matrixWorld).invert()); }
+VIEWS.kidneyOpen = (() => { const K = KID.L, n = kidneys.L.n; return { p: K.c.clone().addScaledVector(n, 1.55).add(V3(0, 0.2, 0)).toArray(), t: K.c.clone().add(V3(0, -0.02, 0.01)).toArray() }; })();
+
+
+/* =====================================================================
+   Great vessels and renal vessels
+   ===================================================================== */
+const aoMat = tissueMat('#d64550', { cut: '#b8323e', extra: { roughness: 0.35 } });
+const ivcMat = tissueMat('#4a63c8', { cut: '#3a50a8', extra: { roughness: 0.35 } });
+const AORTA = curve([[0.04, 3.05, -0.19], [0.045, 2.5, -0.2], [0.045, 2.0, -0.205], [0.04, 1.62, -0.17]]);
+const IVC = curve([[-0.07, 1.52, -0.25], [-0.11, 1.9, -0.17], [-0.12, 2.4, -0.15], [-0.12, 3.05, -0.14]]);
+const ILIAC_A = {}, ILIAC_V = {}, INT_ILIAC = {};
+for (const [k, s] of [['L', 1], ['R', -1]]) {
+  // the right common iliac artery crosses in front of the start of the vena cava; the veins run behind the arteries
+  ILIAC_A[k] = curve([[0.04, 1.62, -0.17], [s * 0.18 + 0.04, 1.42, -0.14], [s * 0.3, 1.22, -0.12], [s * 0.4, 0.98, -0.06], [s * 0.48, 0.62, 0.12], [s * 0.53, 0.3, 0.36]]);
+  INT_ILIAC[k] = curve([[s * 0.3, 1.22, -0.12], [s * 0.33, 1.05, -0.22], [s * 0.3, 0.85, -0.3]]);
+  ILIAC_V[k] = curve([[-0.07, 1.52, -0.25], [s * 0.18 - 0.03, 1.38, -0.27], [s * 0.36, 1.12, -0.32], [s * 0.44, 0.95, -0.2], [s * 0.47, 0.62, 0.0], [s * 0.5, 0.3, 0.26]]);
+}
+const vesselMesh = (crv, r, m, part, layer = 'vessels', segs = 60) => { const mesh = new THREE.Mesh(tube(crv, r, segs, 16), m); uro.add(mesh); addPart(part, mesh, layer); return mesh; };
+vesselMesh(AORTA, 0.045, aoMat, 'aorta'); vesselMesh(IVC, 0.05, ivcMat, 'aorta');
+for (const k of ['L', 'R']) { vesselMesh(ILIAC_A[k], t => lerp(0.032, 0.026, t), aoMat, 'aorta', 'vessels', 80); vesselMesh(INT_ILIAC[k], 0.02, aoMat, 'aorta'); vesselMesh(ILIAC_V[k], t => lerp(0.036, 0.03, t), ivcMat, 'aorta', 'vessels', 80); }
+/* Renal arteries leave the aorta at L1; the right one runs behind the vena cava.
+   The left renal vein crosses in front of the aorta to reach the vena cava. */
+const RA = {
+  L: curve([[0.07, 2.1, -0.215], [0.2, 2.1, -0.24], kw('L', -0.2, 0.03, 0.012), kw('L', -0.13, 0.025, 0.006), kw('L', ...HILUM_A.toArray())]),
+  R: curve([[0.0, 2.02, -0.235], [-0.12, 2.0, -0.272], [-0.24, 1.99, -0.27], kw('R', -0.2, 0.03, 0.012), kw('R', -0.13, 0.025, 0.006), kw('R', ...HILUM_A.toArray())]),
+};
+const RV = {
+  L: curve([kw('L', ...HILUM_V.toArray()), kw('L', -0.13, -0.005, 0.03), kw('L', -0.21, -0.005, 0.04), [0.2, 2.06, -0.14], [0.05, 2.05, -0.1], [-0.07, 2.04, -0.12], [-0.11, 2.035, -0.15]]),
+  R: curve([kw('R', ...HILUM_V.toArray()), kw('R', -0.13, -0.005, 0.03), kw('R', -0.21, -0.005, 0.04), [-0.17, 1.985, -0.16], [-0.12, 1.98, -0.155]]),
+};
+for (const k of ['L', 'R']) { vesselMesh(RA[k], 0.019, raMat, 'renalArtery', 'vessels', 50); vesselMesh(RV[k], 0.022, rvMat, 'renalVein', 'vessels', 50); }
+
+
+/* =====================================================================
+   Ureters, bladder, urethra, prostate and sphincters
+   ===================================================================== */
+const B0 = V3(0, 0.38, 0.12), BRY_LOW = 0.11, BC = B0.clone().add(V3(0, BRY_LOW, 0));
+const BL = { F: 0.35, voiding: false, t: 0 }; // bladder fill (0 empty – 1 full) and voiding state
+function bladderPoint(d, F, out, inset = 0) {
+  const w = smooth(-0.6, 0.4, d.y);
+  const rx = lerp(0.15, lerp(0.15, 0.29, F), w) - inset, rz = lerp(0.13, lerp(0.13, 0.25, F), w) - inset;
+  const ry = (d.y > 0 ? lerp(0.05, 0.31, F) : BRY_LOW) - inset;
+  return out.set(BC.x + d.x * rx, BC.y + d.y * ry, BC.z + d.z * rz);
+}
+const ORIF = { L: V3(0.5, -0.55, -0.67).normalize(), R: V3(-0.5, -0.55, -0.67).normalize(), U: V3(0, -1, 0.12).normalize() };
+const ORIF_P = Object.fromEntries(Object.entries(ORIF).map(([k, d]) => [k, bladderPoint(d, 0, V3(0, 0, 0))]));
+const URETER = {};
+for (const [k, s] of [['L', 1], ['R', -1]]) {
+  const top = kw(k, ...PELVIS_C.clone().add(V3(-0.03, -0.02, 0)).toArray()), upj = kw(k, -0.21, -0.115, -0.016), y0 = upj.y;
+  URETER[k] = curve([top, upj, [s * 0.27, y0 - 0.17, -0.24], [s * 0.26, 1.55, -0.17], [s * 0.28, 1.4, -0.06], [s * 0.3, 1.25, -0.02], [s * 0.31, 1.12, -0.02], [s * 0.3, 0.92, -0.1], [s * 0.31, 0.62, -0.1], [s * 0.2, 0.5, -0.06], [s * 0.14, 0.46, -0.03], ORIF_P[k].clone().add(V3(-s * 0.005, 0.004, 0.006))]);
+}
+const ureterMat = { L: tissueMat('#ecd8a4', { inner: '#f3d77a' }), R: tissueMat('#ecd8a4', { inner: '#f3d77a' }) };
+const ureters = {};
+for (const k of ['L', 'R']) { const m = new THREE.Mesh(tube(URETER[k], t => 0.02 + 0.012 * (1 - smooth(0, 0.08, t)), 160, 14), ureterMat[k]); uro.add(m); addPart('ureters', m, 'tract'); ureters[k] = m; }
+
+/* Bladder: a stretchy sac rebuilt every frame from unit directions */
+const bladMat = tissueMat('#e7a39a', { inner: '#f0aaa5', extra: { roughness: 0.45 } });
+const bladGeo = smoothGeo(new THREE.SphereGeometry(1, 64, 44));
+const BD = Float32Array.from(bladGeo.attributes.position.array);
+{
+  const n = BD.length / 3, at = new Float32Array(n), side = new Float32Array(n), bump = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = BD[i * 3], y = BD[i * 3 + 1], z = BD[i * 3 + 2];
+    at[i] = 0.5 + 0.0045 * Math.sin(x * 9 + y * 5) * Math.sin(z * 7 - y * 4) + 0.003 * Math.sin(x * 17 - z * 13);
+    side[i] = z; bump[i] = 0.014 * Math.max(0, noise3(x * 1.6, y * 1.6, z * 1.6));
+  }
+  bladGeo.setAttribute('aT', new THREE.BufferAttribute(at, 1)); bladGeo.setAttribute('aSide', new THREE.BufferAttribute(side, 1)); bladGeo.setAttribute('aBump', new THREE.BufferAttribute(bump, 1));
+}
+const bladder = new THREE.Mesh(bladGeo, bladMat); uro.add(bladder); addPart('bladder', bladder, 'tract');
+const urineMat = sliceable(mat({ color: '#f4d35e', transparent: true, opacity: 0.38, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+const urineGeo = new THREE.BufferGeometry(); urineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BD.length), 3)); urineGeo.setIndex(bladGeo.index); urineGeo.setAttribute('aSide', bladGeo.attributes.aSide);
+const urine = new THREE.Mesh(urineGeo, urineMat); urine.renderOrder = 5; uro.add(urine); addLayer('tract', urine);
+/* The smooth trigone between the ureter openings and the urethra, just inside the wall */
+const trigMat = tissueMat('#f4c2b8', { extra: { roughness: 0.3 } });
+const TRI_N = 10, triDirs = [];
+for (let i = 0; i <= TRI_N; i++) for (let j = 0; j <= TRI_N - i; j++) { const a = i / TRI_N, b = j / TRI_N; triDirs.push(V3(0, 0, 0).addScaledVector(ORIF.L, a).addScaledVector(ORIF.R, b).addScaledVector(ORIF.U, 1 - a - b).normalize()); }
+const triGeo = new THREE.BufferGeometry(); triGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(triDirs.length * 3), 3));
+{ const idx = []; let row = 0; const rs = []; for (let i = 0; i <= TRI_N; i++) { rs.push(row); row += TRI_N - i + 1; }
+  for (let i = 0; i < TRI_N; i++) for (let j = 0; j < TRI_N - i; j++) { const a = rs[i] + j, b = a + 1, c = rs[i + 1] + j; idx.push(a, c, b); if (j < TRI_N - i - 1) idx.push(b, c, c + 1); }
+  triGeo.setIndex(idx); constSide(triGeo, -1); }
+const trigone = new THREE.Mesh(triGeo, trigMat); uro.add(trigone); addPart('bladder', trigone, 'tract');
+const orifMat = tissueMat('#b9576a');
+const orifices = Object.keys(ORIF).map(k => { const m = new THREE.Mesh(constSide(withT(new THREE.TorusGeometry(k === 'U' ? 0.03 : 0.018, 0.006, 8, 24)), -1), orifMat); m.userData.d = ORIF[k]; uro.add(m); addPart('bladder', m, 'tract'); return m; });
+
+/* Urethra: female (short, straight) and male (through the prostate and penis) */
+const URETHRA = {
+  f: curve([ORIF_P.U.clone().add(V3(0, 0.012, -0.002)), [0, 0.31, 0.16], [0, 0.2, 0.22], [0, 0.11, 0.28], [0, 0.06, 0.33]]),
+  m: curve([ORIF_P.U.clone().add(V3(0, 0.012, -0.002)), [0, 0.33, 0.145], [0, 0.25, 0.16], [0, 0.19, 0.17], [0, 0.14, 0.19], [0, 0.1, 0.26], [0, 0.12, 0.38], [0, 0.17, 0.5], [0, 0.1, 0.61], [0, -0.04, 0.66], [0, -0.15, 0.645]]),
+};
+const urethraMat = { f: tissueMat('#f1c69a', { inner: '#f4d27e' }), m: tissueMat('#f1c69a', { inner: '#f4d27e' }) };
+const urethras = {};
+for (const k of ['f', 'm']) { const m = new THREE.Mesh(tube(URETHRA[k], 0.017, k === 'm' ? 140 : 50, 14), urethraMat[k]); uro.add(m); addPart('urethra', m, 'tract'); urethras[k] = m; }
+const PROSTATE_T = 0.2; // the prostatic urethra runs from t = 0 to about 0.2 of the male urethra
+const prosMat = tissueMat('#c99a7c', { cut: '#d6a98c', extra: { roughness: 0.5 } });
+const prostate = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 40, 30), 0.06, 7))), prosMat);
+prostate.position.set(0, 0.285, 0.155); prostate.scale.set(0.12, 0.085, 0.095); uro.add(prostate); addPart('prostate', prostate, 'tract');
+const penis = new THREE.Mesh(tube(curve([[0, 0.17, 0.47], [0, 0.12, 0.6], [0, -0.02, 0.66], [0, -0.16, 0.64]]), t => 0.075 * (1 - 0.1 * t), 40, 24), shellMat('#9fb4d8', 0.03, 0.22));
+penis.renderOrder = 20; uro.add(penis); addLayer('body', penis);
+const sphMat = tissueMat('#d9666e', { cut: '#c4525b' });
+function ringOn(crv, t, R, r) {
+  const m = new THREE.Mesh(withT(new THREE.TorusGeometry(R, r, 10, 32)), sphMat);
+  m.position.copy(crv.getPointAt(t)); m.quaternion.setFromUnitVectors(V3(0, 0, 1), crv.getTangentAt(t)); m.userData.base = 1;
+  uro.add(m); addPart('sphincters', m, 'tract'); return m;
+}
+const SPH = { internal: { f: ringOn(URETHRA.f, 0.06, 0.03, 0.011), m: ringOn(URETHRA.m, 0.02, 0.03, 0.011) }, external: { f: ringOn(URETHRA.f, 0.55, 0.032, 0.013), m: ringOn(URETHRA.m, 0.24, 0.032, 0.013) } };
+const SEX_OBJ = { f: [urethras.f, SPH.internal.f, SPH.external.f], m: [urethras.m, SPH.internal.m, SPH.external.m, prostate, penis] };
+
+
+/* =====================================================================
+   Disease structures
+   ===================================================================== */
+const stoneMat = tissueMat('#c9a36a', { cut: '#b8935a', extra: { roughness: 0.85, clearcoat: 0.1 } });
+const stone = new THREE.Mesh(constSide(withT(smoothGeo(lumpy(new THREE.IcosahedronGeometry(1, 3), 0.28, 9))), -1), stoneMat); stone.visible = false; uro.add(stone); addLayer('tract', stone);
+const tumorMat = tissueMat('#d46a7a', { cut: '#c45a6a', extra: { roughness: 0.6 } });
+const TUMOR_D = V3(0.62, -0.22, -0.55).normalize();
+const fronds = Array.from({ length: 11 }, (_, i) => {
+  const m = new THREE.Mesh(constSide(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 16, 12), 0.25, 20 + i))), -1), tumorMat);
+  m.userData = { o: V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(i ? 1 : 0), r: i ? 0.4 + rnd() * 0.5 : 1, on: i / 11 };
+  m.visible = false; uro.add(m); addLayer('tract', m); return m;
+});
+const invMat = tissueMat('#7a3a4a', { cut: '#6a2a3a', extra: { roughness: 0.7 } });
+const invasion = new THREE.Mesh(constSide(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 24, 18), 0.3, 31))), -1), invMat); invasion.visible = false; uro.add(invasion); addLayer('tract', invasion);
+const nodeMat = tissueMat('#b99ab0', { cut: '#a78aa0' });
+const nodes = [0.35, 0.55, 0.7].map((t, i) => { const m = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 16, 12), 0.15, 40 + i))), nodeMat); m.position.copy(ILIAC_A.L.getPointAt(t)).add(V3(0.04, 0.0, 0.05)); m.visible = false; uro.add(m); addLayer('vessels', m); return m; });
+
+
+/* =====================================================================
+   Nephron close-up: a magnified bubble beside the body
+   ===================================================================== */
+const NC = V3(1.92, 2.03, 0.0), NR = 0.62;
+const zoom = new THREE.Group(); uro.add(zoom);
+const bubble = new THREE.Mesh(new THREE.SphereGeometry(NR, 48, 32), shellMat('#ffd9a8', 0.02, 0.3, '1.0, 0.8, 0.5')); bubble.position.copy(NC); bubble.renderOrder = 21; zoom.add(bubble);
+const LINK_P = kw('L', 0.15, 0.06, 0.03);
+const link = new THREE.Mesh(tube(curve([LINK_P, LINK_P.clone().lerp(NC, 0.5).add(V3(0, 0.1, 0.05)), NC.clone().add(V3(-NR, 0, 0))]), 0.004, 20, 6), mat({ color: '#ffd9a8', transparent: true, opacity: 0.5, depthWrite: false }));
+const linkRing = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.004, 8, 32), mat({ color: '#ffd9a8', transparent: true, opacity: 0.7 })); linkRing.position.copy(LINK_P); linkRing.lookAt(NC);
+zoom.add(link, linkRing);
+for (const o of [zoom, bubble, link, linkRing]) addLayer('zoom', o);
+const n3 = (x, y, z) => NC.clone().add(V3(x, y, z));
+const G = n3(-0.24, 0.3, 0.04);
+const glomMat = tissueMat('#d9454f', { cut: '#b8353f' });
+const KNOT = closedCurve(Array.from({ length: 120 }, (_, i) => { const t = i / 120 * TAU; return G.clone().add(V3(0.052 * (Math.sin(3 * t) + 0.3 * Math.sin(7 * t)), 0.05 * (Math.cos(2 * t) + 0.3 * Math.cos(5 * t)), 0.046 * (Math.sin(4 * t + 1) + 0.3 * Math.sin(9 * t)))); }));
+const knotG = new THREE.Group(); knotG.position.copy(G); zoom.add(knotG);
+const knot = new THREE.Mesh(tube(KNOT, 0.0085, 700, 8), glomMat); knot.geometry.translate(-G.x, -G.y, -G.z); knotG.add(knot); addPart('glomerulus', knot, 'zoom');
+const capsMat = sliceable(mat({ color: '#f6e6c8', roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+const capsule = new THREE.Mesh(new THREE.SphereGeometry(0.098, 36, 26), capsMat); capsule.position.copy(G); capsule.renderOrder = 7; zoom.add(capsule); addPart('glomerulus', capsule, 'zoom');
+const arterioleMat = tissueMat('#e0505f', { cut: '#c03848' }), vrMat = tissueMat('#9a5aa8', { cut: '#844890' }), venuleMat = tissueMat('#5577dd', { cut: '#4060c0' });
+const AFF = curve([n3(-0.42, 0.42, 0.06), n3(-0.36, 0.42, 0.06), G.clone().add(V3(-0.07, 0.08, 0.01)), G.clone().add(V3(-0.015, 0.02, 0))]);
+const EFF = curve([G.clone().add(V3(0.012, 0.02, 0)), G.clone().add(V3(0.06, 0.085, 0)), n3(-0.08, 0.47, -0.06), n3(0.0, 0.38, -0.09), n3(0.0, -0.1, -0.08), n3(0.02, -0.44, -0.07), n3(0.08, -0.5, -0.06)]);
+const VR_UP = curve([n3(0.08, -0.5, -0.06), n3(0.16, -0.44, -0.07), n3(0.17, -0.05, -0.08), n3(0.2, 0.3, -0.08), n3(0.34, 0.42, -0.06), n3(0.45, 0.4, -0.04)]);
+const aff = new THREE.Mesh(tube(AFF, 0.016, 30, 12), arterioleMat), eff = new THREE.Mesh(tube(EFF, 0.011, 80, 10), vrMat), vrUp = new THREE.Mesh(tube(VR_UP, 0.012, 80, 10), venuleMat);
+zoom.add(aff, eff, vrUp); addPart('glomerulus', aff, 'zoom'); addPart('glomerulus', eff, 'zoom'); addPart('glomerulus', vrUp, 'zoom');
+const tubMat = tissueMat('#f0a660', { inner: '#f6d27a' });
+const PCT = curve([G.clone().add(V3(0.07, -0.065, 0)), n3(-0.1, 0.18, 0.06), n3(-0.02, 0.25, 0.12), n3(0.06, 0.2, 0.1), n3(-0.04, 0.12, 0.06), n3(0.04, 0.06, 0.0), n3(0.04, 0.0, -0.01)]);
+const LOOP = curve([n3(0.04, 0.0, -0.01), n3(0.04, -0.4, 0), n3(0.08, -0.47, 0), n3(0.12, -0.4, 0), n3(0.12, 0.05, 0.02)]);
+const DCT = curve([n3(0.12, 0.05, 0.02), n3(0.15, 0.16, 0.12), n3(-0.1, 0.38, 0.08), n3(0.06, 0.45, 0.1), n3(0.24, 0.4, 0.06), n3(0.32, 0.3, 0.02)]);
+const CD = curve([n3(0.32, 0.5, 0), n3(0.32, 0.3, 0.01), n3(0.33, -0.1, 0), n3(0.34, -0.5, 0)]);
+const tubs = [tube(PCT, 0.02, 90, 12), tube(LOOP, t => t < 0.5 ? 0.011 : lerp(0.011, 0.017, smooth(0.5, 0.62, t)), 90, 10), tube(DCT, 0.018, 90, 12), tube(curve([n3(0.5, 0.2, -0.05), n3(0.42, 0.1, 0), n3(0.33, 0.0, 0)]), 0.016, 20, 10)];
+const tubMesh = new THREE.Mesh(mergeGeometries(tubs), tubMat); zoom.add(tubMesh); addPart('tubules', tubMesh, 'zoom');
+const cdMat = tissueMat('#e6c25a', { inner: '#f3d77a' });
+const cdMesh = new THREE.Mesh(tube(CD, 0.028, 60, 14), cdMat); zoom.add(cdMesh); addPart('collectingDuct', cdMesh, 'zoom');
+const tubCyst = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), cystMat); tubCyst.position.copy(n3(0.4, -0.24, 0.05)); tubCyst.visible = false; zoom.add(tubCyst);
+
+
+/* =====================================================================
+   Particles: urine, blood, bacteria; inside the nephron: blood, filtrate, water, protein
+   ===================================================================== */
+function pointCloud(n, size, layer, parent = uro) {
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.PointsMaterial({ size, map: DOT, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 30; parent.add(p); if (layer) addLayer(layer, p);
+  return { p, pos, col, n, g };
+}
+function makePath(pts) { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1])); return { pts, cum }; }
+function pathAt(P, s, out) {
+  const L = P.cum[P.cum.length - 1] * s; let i = 1;
+  while (i < P.cum.length - 1 && P.cum[i] < L) i++;
+  const f = clamp((L - P.cum[i - 1]) / Math.max(1e-6, P.cum[i] - P.cum[i - 1]), 0, 1);
+  out.lerpVectors(P.pts[i - 1], P.pts[i], f); return i;
+}
+const pts = (c, n) => c.getSpacedPoints(n);
+const urineDots = pointCloud(48, 0.045, 'flow');
+const stream = pointCloud(26, 0.045, 'flow');
+const BLOOD_PATHS = [
+  { P: makePath([...pts(AORTA, 12).slice(0, 10), ...pts(RA.L, 12)]), red: true }, { P: makePath([...pts(AORTA, 12).slice(0, 11), ...pts(RA.R, 12)]), red: true },
+  { P: makePath([...pts(RV.L, 14), ...pts(IVC, 12).slice(6)]), red: false }, { P: makePath([...pts(RV.R, 10), ...pts(IVC, 12).slice(6)]), red: false },
+  { P: makePath([...pts(AORTA, 16), ...pts(ILIAC_A.L, 14)]), red: true }, { P: makePath([...pts(AORTA, 16), ...pts(ILIAC_A.R, 14)]), red: true },
+  { P: makePath([...pts(ILIAC_V.L, 14).reverse(), ...pts(IVC, 16)]), red: false }, { P: makePath([...pts(ILIAC_V.R, 14).reverse(), ...pts(IVC, 16)]), red: false },
+];
+const blood = pointCloud(72, 0.034, 'flow');
+const BLOOD_SEED = Array.from({ length: blood.n }, (_, i) => ({ b: BLOOD_PATHS[i < 40 ? i % 4 : 4 + i % 4], u: rnd() }));
+const bugs = pointCloud(46, 0.04, 'flow');
+const BUG_SEED = Array.from({ length: bugs.n }, () => ({ d: V3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize(), f: 0.2 + 0.6 * rnd(), k: rnd(), ph: rnd() * TAU }));
+// nephron close-up
+const nBlood = pointCloud(30, 0.035, 'zoom', zoom);
+const N_BLOOD = makePath([...pts(AFF, 8), ...pts(KNOT, 30).slice(0, 18), ...pts(EFF, 24), ...pts(VR_UP, 24)]);
+const filt = pointCloud(36, 0.035, 'zoom', zoom);
+const N_FILT = makePath([G.clone(), ...pts(PCT, 30), ...pts(LOOP, 30).slice(1), ...pts(DCT, 24).slice(1), ...pts(CD, 24).slice(Math.round(24 * 0.18))]);
+const reab = pointCloud(24, 0.03, 'zoom', zoom);
+const REAB = Array.from({ length: reab.n }, (_, i) => { const from = i < 10 ? PCT.getPointAt(0.15 + 0.08 * i) : i < 17 ? LOOP.getPointAt(0.05 + 0.06 * (i - 10)) : CD.getPointAt(0.3 + 0.09 * (i - 17)); const to = (i < 17 ? EFF : VR_UP).getPointAt(i < 17 ? 0.3 + 0.03 * i : 0.2 + 0.08 * (i - 17)); return { from, to, k: rnd() }; });
+const prot = pointCloud(14, 0.032, 'zoom', zoom);
+
+
+/* =====================================================================
+   Labels
+   ===================================================================== */
+const LABEL_DEFS = [
+  { k: 'leftKidney', p: kw('L', 0.16, 0.1, 0.05).toArray(), layer: 'kidneys' },
+  { k: 'rightKidney', p: kw('R', 0.16, 0.06, 0.05).toArray(), layer: 'kidneys', left: true },
+  { k: 'cortex', p: kw('L', 0.14, -0.14, -0.03).toArray(), layer: 'kidneys', open: true },
+  { k: 'medulla', p: kw('L', 0.08, 0.12, -0.02).toArray(), layer: 'kidneys', open: true },
+  { k: 'calyces', p: kw('L', -0.12, -0.06, -0.02).toArray(), layer: 'kidneys', open: true },
+  { minor: true, k: 'adrenal', p: kw('L', -0.02, 0.36, 0.02).toArray(), layer: 'kidneys' },
+  { k: 'ureters', p: URETER.L.getPointAt(0.42).toArray(), layer: 'tract' },
+  { k: 'bladder', p: [0.17, 0.52, 0.16], layer: 'tract' },
+  { minor: true, k: 'sphincters', p: URETHRA.f.getPointAt(0.55).toArray(), layer: 'tract', left: true, sex: 'f' },
+  { minor: true, k: 'sphincters', p: URETHRA.m.getPointAt(0.24).toArray(), layer: 'tract', left: true, sex: 'm' },
+  { k: 'urethra', p: URETHRA.f.getPointAt(0.85).toArray(), layer: 'tract', sex: 'f' },
+  { k: 'urethra', p: URETHRA.m.getPointAt(0.72).toArray(), layer: 'tract', sex: 'm' },
+  { k: 'prostate', p: [0.11, 0.29, 0.17], layer: 'tract', left: false, sex: 'm' },
+  { minor: true, k: 'renalArtery', p: RA.L.getPointAt(0.3).toArray(), layer: 'vessels' },
+  { minor: true, k: 'renalVein', p: RV.R.getPointAt(0.6).toArray(), layer: 'vessels', left: true },
+  { k: 'aorta', p: AORTA.getPointAt(0.25).toArray(), layer: 'vessels', left: true },
+  { minor: true, k: 'skeleton', p: [-0.7, 1.35, -0.05], layer: 'body', left: true },
+  { k: 'glomerulus', p: G.clone().add(V3(-0.05, 0.1, 0.06)).toArray(), layer: 'zoom', left: true },
+  { k: 'tubules', p: LOOP.getPointAt(0.3).toArray(), layer: 'zoom', left: true },
+  { k: 'collectingDuct', p: CD.getPointAt(0.55).toArray(), layer: 'zoom' },
+];
+
+
+/* =====================================================================
+   Bladder cycle and disease effects (3D)
+   ===================================================================== */
+const sevVal = () => ({ st: sev.stones, ut: sev.uti, ck: sev.ckd, pk: sev.pkd, bp: sev.bph, bc: sev.bladderCa });
+function updateBladder(dt, S) {
+  const full = lerp(0.92, 0.5, smooth(0.1, 0.7, S.ut)) - 0.12 * S.bp, resid = lerp(0.1, 0.55, smooth(0.2, 1, S.bp));
+  if (!BL.voiding) { BL.F += dt * 0.034 * (1 - 0.35 * smooth(0.6, 1, S.st)); if (BL.F >= full) { BL.voiding = true; BL.t = 0; } }
+  else { BL.t += dt; BL.F -= dt * lerp(0.3, 0.07, smooth(0, 1, S.bp)); if (BL.F <= resid) { BL.F = resid; BL.voiding = false; } }
+  BL.F = clamp(BL.F, 0, 1);
+}
+const _bv = new THREE.Vector3(), _d = new THREE.Vector3();
+function updateBladderMesh(time, S) {
+  const P = bladGeo.attributes.position, U = urineGeo.attributes.position, F = BL.F, squeeze = BL.voiding ? 0.006 * Math.sin(time * 9) : 0;
+  for (let i = 0; i < P.count; i++) {
+    _d.set(BD[i * 3], BD[i * 3 + 1], BD[i * 3 + 2]);
+    bladderPoint(_d, F, _bv); _bv.addScaledVector(_d, squeeze); P.setXYZ(i, _bv.x, _bv.y, _bv.z);
+    bladderPoint(_d, F, _bv, 0.012); U.setXYZ(i, _bv.x, _bv.y, _bv.z);
+  }
+  P.needsUpdate = U.needsUpdate = true; bladGeo.computeVertexNormals(); bladGeo.computeBoundingSphere(); urineGeo.computeBoundingSphere();
+  const T = triGeo.attributes.position;
+  triDirs.forEach((d, i) => { bladderPoint(d, F, _bv, 0.006); T.setXYZ(i, _bv.x, _bv.y, _bv.z); });
+  T.needsUpdate = true; triGeo.computeVertexNormals(); triGeo.computeBoundingSphere();
+  orifices.forEach(m => { bladderPoint(m.userData.d, F, m.position, 0.008); m.quaternion.setFromUnitVectors(V3(0, 0, 1), m.userData.d); });
+}
+const STONE = { t: 0, inKidney: true, obst: 0 };
+const HEALTHY = new THREE.Color('#a2423a'), PALE = new THREE.Color('#b7877c'), CUT_H = new THREE.Color('#bd6050'), CUT_P = new THREE.Color('#d6aa98');
+function updateStructures(time, S) {
+  updateBladderMesh(time, S);
+  // kidneys: shrinking (CKD), cysts (PKD), swelling (blockage, infection)
+  const hydro = { L: smooth(0.55, 1, S.st) + 0.4 * smooth(0.7, 1, S.bp), R: 0.4 * smooth(0.7, 1, S.bp) };
+  const pyelo = smooth(0.62, 1, S.ut);
+  for (const side of ['L', 'R']) {
+    const K = kidneys[side];
+    const sc = (1 - 0.3 * smooth(0.1, 1, S.ck)) * (1 + 0.55 * smooth(0.15, 1, S.pk)) * (1 + 0.07 * hydro[side]) * (side === 'R' ? 1 + 0.1 * pyelo : 1);
+    K.core.scale.setScalar(sc);
+    K.collect.scale.setScalar(1 + 0.75 * hydro[side]);
+    K.adr.position.set(-0.02, KH * sc + (side === 'R' ? 0.022 : 0.03), 0);
+    if (side === 'L') K.adr.position.y -= 0.02;
+    const m = kidMat[side], ck = smooth(0.1, 1, S.ck);
+    m.color.copy(HEALTHY).lerp(PALE, 0.8 * ck); m.userData.U.uCutC.value.copy(CUT_H).lerp(CUT_P, 0.85 * ck);
+    setU([m], { uScar: 1.1 * ck, uInfA: -1, uInfB: 2, uInfAmt: side === 'R' ? 0.8 * pyelo : 0, uSwell: 0 });
+    K.cysts.forEach(c => { const k = smooth(c.userData.on, c.userData.on + 0.45, S.pk); c.visible = k > 0.01; c.scale.setScalar(Math.max(0.001, c.userData.r * k / sc)); });
+    K.pus.forEach((p, i) => { const k = side === 'R' ? smooth(0.65 + i * 0.03, 0.85 + i * 0.015, S.ut) : 0; p.visible = k > 0.01; p.scale.setScalar(Math.max(0.001, p.userData.r * k)); });
+  }
+  medMat.color.set('#7f2a35').lerp(new THREE.Color('#8a5a58'), 0.5 * smooth(0.3, 1, S.ck));
+
+  // kidney stone: kidney → ureter → stuck at the bladder; the ureter reddens and bulges around it
+  const st = S.st;
+  stone.visible = st > 0.02;
+  if (stone.visible) {
+    const r = 0.027;
+    if (st < 0.3) {
+      const K = kidneys.L, a = smooth(0.05, 0.28, st);
+      stone.position.set(lerp(0.02, -0.1, a), lerp(-0.125, -0.045, a), -0.01); K.core.updateMatrixWorld(); stone.position.applyMatrix4(K.collect.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(uro.matrixWorld).invert());
+      STONE.inKidney = true; STONE.t = 0;
+    } else { STONE.t = lerp(0.05, 0.965, smooth(0.3, 0.85, st)); stone.position.copy(URETER.L.getPointAt(STONE.t)); STONE.inKidney = false; }
+    stone.scale.setScalar(r * smooth(0.02, 0.12, st)); stone.rotation.set(time * 0.2, 0.4, 0.2);
+  }
+  STONE.obst = st > 0.3 ? smooth(0.5, 0.8, st) : 0;
+  const onUreter = st > 0.3 ? 1 : 0, ts = STONE.t;
+  setU([ureterMat.L], { uDil: 1.1 * smooth(0.55, 1, st) * onUreter + 0.45 * smooth(0.7, 1, S.bp), uDilA: 0.02, uDilB: onUreter ? ts - 0.035 : 1, uInfA: ts - 0.03, uInfB: ts + 0.03, uInfAmt: onUreter * smooth(0.3, 0.45, st), uSwell: 0.012, uPeri: 0.35 * (1 + 0.8 * onUreter * smooth(0.3, 0.5, st)) });
+  // infection climbing the right ureter
+  const climb = smooth(0.35, 0.7, S.ut);
+  setU([ureterMat.R], { uDil: 0.45 * smooth(0.7, 1, S.bp), uDilA: 0.02, uDilB: 1, uInfA: 1 - climb, uInfB: 1.2, uInfAmt: 0.6 * climb, uSwell: 0, uPeri: 0.35 });
+  // bladder: inflamed lining (UTI), thick ridged wall (BPH)
+  setU([bladMat], { uInfA: -1, uInfB: 2, uInfAmt: 0.75 * smooth(0, 0.4, S.ut), uSwell: 0, uScar: -1.4 * smooth(0.3, 1, S.bp) });
+  bladMat.userData.U.uInner.value.set('#f0aaa5').lerp(new THREE.Color('#e04a50'), 0.6 * smooth(0, 0.4, S.ut));
+  trigMat.color.set('#f4c2b8').lerp(new THREE.Color('#e86060'), 0.5 * smooth(0, 0.4, S.ut));
+  // enlarged prostate narrows the male urethra
+  const pb = smooth(0, 1, S.bp);
+  prostate.scale.set(0.12, 0.085, 0.095).multiplyScalar(1 + 0.8 * pb); prostate.position.set(0, 0.285 + 0.035 * pb, 0.155);
+  setU([urethraMat.m], { uNarrow: 0.6 * pb, uNarA: 0.0, uNarB: PROSTATE_T });
+  // sphincters open while the bladder empties
+  const open = BL.voiding ? smooth(0, 0.4, BL.t) : 0;
+  for (const g of Object.values(SPH)) for (const m of Object.values(g)) m.scale.setScalar(1 + 0.45 * open);
+  // bladder cancer: fronds on the lining, then invasion and lymph nodes
+  const bc = S.bc, base = bladderPoint(TUMOR_D, BL.F, _bv, 0.004).clone(), inw = BC.clone().sub(base).normalize();
+  fronds.forEach(m => {
+    const k = smooth(m.userData.on * 0.6, m.userData.on * 0.6 + 0.35, bc); m.visible = k > 0.01;
+    const R = 0.05 * smooth(0, 0.7, bc) + 0.012;
+    m.position.copy(base).addScaledVector(inw, R * 0.55).addScaledVector(m.userData.o, R * 1.1);
+    m.scale.setScalar(Math.max(0.001, R * 0.6 * m.userData.r * k));
+  });
+  const iv = smooth(0.66, 1, bc); invasion.visible = iv > 0.01; invasion.position.copy(base).addScaledVector(inw, -0.03); invasion.scale.set(0.07, 0.06, 0.06).multiplyScalar(Math.max(0.01, iv));
+  nodes.forEach((m, i) => { const k = smooth(0.72 + i * 0.07, 0.9 + i * 0.03, bc); m.visible = k > 0.01; m.scale.setScalar(Math.max(0.001, 0.035 * k)); });
+  // nephron close-up: scarring and leaking (CKD), a cyst budding off (PKD)
+  const ck = smooth(0.1, 1, S.ck);
+  knotG.scale.setScalar(1 - 0.3 * ck); glomMat.color.set('#d9454f').lerp(new THREE.Color('#b9a6a6'), 0.75 * ck);
+  const pc = smooth(0.1, 0.9, S.pk); tubCyst.visible = pc > 0.01; tubCyst.scale.setScalar(Math.max(0.001, 0.1 * pc));
+}
+
+const _p = new THREE.Vector3(), _c = new THREE.Color();
+const URINE_C = new THREE.Color('#ffd84a'), BLOODY = new THREE.Color('#ff3b3b');
+function updateParticles(time, S) {
+  const hem = Math.max(0.7 * S.bc, 0.35 * smooth(0.3, 0.6, S.st));
+  // urine squeezed down each ureter in boluses that ride the peristaltic waves
+  for (let i = 0; i < urineDots.n; i++) {
+    const side = i < urineDots.n / 2 ? 'L' : 'R', j = i % (urineDots.n / 2), wave = j % 3, k = Math.floor(j / 3);
+    let t = ((0.08 + time * 0.45 + wave) / 3 + k * 0.006) % 1;
+    let a = smooth(0.0, 0.05, t) * (1 - smooth(0.95, 1, t));
+    if (side === 'L' && !STONE.inKidney && t > STONE.t - 0.02) a *= 1 - STONE.obst;
+    if (side === 'L' && STONE.inKidney) a *= 1 - 0.6 * smooth(0.15, 0.3, S.st);
+    URETER[side].getPointAt(t, _p);
+    const w = 0.006 * Math.sin(time * 5 + i);
+    urineDots.pos.set([_p.x + w, _p.y, _p.z - w], i * 3);
+    _c.copy(URINE_C).lerp(BLOODY, i % 4 === 0 ? hem : 0); a *= 0.9;
+    urineDots.col.set([_c.r * a, _c.g * a, _c.b * a], i * 3);
+  }
+  urineDots.g.attributes.position.needsUpdate = urineDots.g.attributes.color.needsUpdate = true;
+  // the stream while the bladder empties (weak in BPH)
+  const sex = state.sex, U = URETHRA[sex], flowK = BL.voiding ? smooth(0, 0.4, BL.t) * lerp(1, 0.35, smooth(0, 1, S.bp)) : 0;
+  for (let i = 0; i < stream.n; i++) {
+    const t = (time * lerp(0.9, 0.4, smooth(0, 1, S.bp)) + i / stream.n) % 1;
+    U.getPointAt(t, _p); stream.pos.set([_p.x, _p.y, _p.z], i * 3);
+    const a = flowK * (sex === 'm' && i % 3 === 0 ? 1 - 0.7 * smooth(0.3, 1, S.bp) : 1);
+    _c.copy(URINE_C).lerp(BLOODY, i % 3 === 0 ? hem : 0);
+    stream.col.set([_c.r * a, _c.g * a, _c.b * a], i * 3);
+  }
+  stream.g.attributes.position.needsUpdate = stream.g.attributes.color.needsUpdate = true;
+  // blood through the renal and great vessels
+  for (let i = 0; i < blood.n; i++) {
+    const b = BLOOD_SEED[i], s = (time * 0.12 + b.u) % 1;
+    pathAt(b.b.P, s, _p); blood.pos.set([_p.x, _p.y, _p.z], i * 3);
+    const k = smooth(0, 0.05, s) * (1 - smooth(0.92, 1, s)) * 0.8 * (i < 40 ? 1 - 0.5 * smooth(0.3, 1, S.ck) : 1);
+    if (b.b.red) blood.col.set([1.0 * k, 0.25 * k, 0.28 * k], i * 3); else blood.col.set([0.3 * k, 0.45 * k, 1.0 * k], i * 3);
+  }
+  blood.g.attributes.position.needsUpdate = blood.g.attributes.color.needsUpdate = true;
+  // bacteria: in the bladder, then up the right ureter, then in the right kidney
+  const ut = S.ut, climb = smooth(0.35, 0.7, ut);
+  for (let i = 0; i < bugs.n; i++) {
+    const b = BUG_SEED[i]; let a = 0;
+    if (i < 22) { bladderPoint(b.d, BL.F, _p, 0); _p.sub(BC).multiplyScalar(b.f).add(BC); a = smooth(b.k * 0.35, b.k * 0.35 + 0.15, ut); }
+    else if (i < 36) { const t = 1 - climb * ((i - 22) / 14); URETER.R.getPointAt(clamp(t, 0, 1), _p); a = climb > 0.02 ? smooth(0.35, 0.45, ut) : 0; }
+    else { _p.set(bend(b.d.x * KW * 0.7, b.d.y * KH * 0.7), b.d.y * KH * 0.7, b.d.z * KD * 0.6); kidneys.R.core.updateMatrixWorld(); _p.applyMatrix4(kidneys.R.core.matrixWorld); a = smooth(0.65, 0.8, ut); }
+    _p.x += 0.008 * Math.sin(time * 3 + b.ph); _p.y += 0.008 * Math.cos(time * 2.3 + b.ph);
+    bugs.pos.set([_p.x, _p.y, _p.z], i * 3);
+    const k = a * (0.6 + 0.4 * Math.sin(time * 2 + b.ph));
+    bugs.col.set([0.45 * k, 1.0 * k, 0.5 * k], i * 3);
+  }
+  bugs.g.attributes.position.needsUpdate = bugs.g.attributes.color.needsUpdate = true;
+
+  // nephron close-up
+  const gfr = 1 - 0.85 * smooth(0.1, 1, S.ck) - 0.5 * smooth(0.2, 1, S.pk);
+  for (let i = 0; i < nBlood.n; i++) {
+    const s = (time * 0.07 + i / nBlood.n) % 1; pathAt(N_BLOOD, s, _p); nBlood.pos.set([_p.x, _p.y, _p.z], i * 3);
+    const k = smooth(0, 0.04, s) * (1 - smooth(0.94, 1, s)) * 0.85, o = smooth(0.35, 0.75, s);
+    nBlood.col.set([lerp(1, 0.3, o) * k, lerp(0.25, 0.45, o) * k, lerp(0.28, 1, o) * k], i * 3);
+  }
+  for (let i = 0; i < filt.n; i++) {
+    const s = (time * 0.05 + i / filt.n) % 1; pathAt(N_FILT, s, _p); filt.pos.set([_p.x, _p.y, _p.z], i * 3);
+    const k = smooth(0, 0.03, s) * (1 - smooth(0.95, 1, s)) * (i / filt.n < gfr ? 1 : 0.08) * (0.5 + 0.5 * smooth(0, 0.6, 1 - s));
+    filt.col.set([1.0 * k, 0.85 * k, 0.3 * k], i * 3);
+  }
+  for (let i = 0; i < reab.n; i++) {
+    const R = REAB[i], s = (time * 0.35 + R.k) % 1; _p.lerpVectors(R.from, R.to, s); reab.pos.set([_p.x, _p.y, _p.z], i * 3);
+    const k = Math.sin(Math.PI * s) * 0.9 * gfr; reab.col.set([0.4 * k, 0.75 * k, 1.0 * k], i * 3);
+  }
+  const pr = smooth(0.15, 0.6, S.ck);
+  for (let i = 0; i < prot.n; i++) {
+    const s = (time * 0.05 + i / prot.n * 0.6) % 0.6; pathAt(N_FILT, s, _p); prot.pos.set([_p.x + 0.01, _p.y, _p.z + 0.01], i * 3);
+    const k = pr * smooth(0, 0.03, s) * (1 - smooth(0.5, 0.6, s)); prot.col.set([k, k, k], i * 3);
+  }
+  for (const c of [nBlood, filt, reab, prot]) c.g.attributes.position.needsUpdate = c.g.attributes.color.needsUpdate = true;
+}
+
+
+/* =====================================================================
+   Condition panel: kidney blood tests, urine dipstick, jobs of the kidneys
+   ===================================================================== */
+const labsOf = (D, s) => {
+  const egfr = Math.round(lerp(100, D.egfr, Math.pow(s, 1.15)));
+  return { egfr, creat: (0.85 * 100 / Math.max(5, egfr)).toFixed(1), sbp: Math.round(lerp(118, D.sbp, s)), dbp: Math.round(lerp(76, D.dbp, s)) };
+};
+const jobs = (D, s) => JOBS.map(([k]) => 1 - (D.loss[k] || 0) * s);
+const dipText = (k, v) => k === 'nitrite' ? (v < 0.3 ? 'Neg' : 'Pos') : v < 0.12 ? 'Neg' : v < 0.35 ? 'Trace' : v < 0.6 ? '+' : v < 0.85 ? '++' : '+++';
+let panelOn = false, panelAt = 0;
+function diseaseExtras(D) {
+  return `
+      <div class="sec"><h3>Kidney tests · Blood & urine</h3><div class="box">
+        <div class="vitals"><div><b id="vGfr">–</b><span>eGFR (filtering)</span></div><div><b id="vCr">–</b><span>Creatinine</span></div><div><b id="vBp">–</b><span>Blood pressure</span></div></div>
+        <div class="dip" id="dip" aria-label="Urine dipstick">${PADS.map(([, n]) => `<div class="pad"><i></i><b>Neg</b><span>${n}</span></div>`).join('')}</div>
+        <div class="callout">${ICONS.info}<span><b>What the doctor finds:</b> ${D.find}</span></div>
+      </div></div>
+      <div class="sec"><h3>Jobs of the kidneys & bladder</h3><div class="box">
+        <div class="abil" id="abil">${JOBS.map(([, n]) => `<div class="abil-row"><span>${n}</span><div class="abil-bar"><i style="--c:${D.c};width:100%"></i></div><em>100%</em></div>`).join('')}</div>
+        <div class="abil-legend"><span><i style="--lc:${D.c}"></i>${esc(D.short)}</span><span><i style="--lc:rgba(255,255,255,.2)"></i>Healthy = 100%</span></div>
+      </div></div>`;
+}
+const cls = (v, warn, bad, low) => low ? (v <= bad ? 'bad' : v < warn ? 'warn' : '') : (v >= bad ? 'bad' : v > warn ? 'warn' : '');
+function updatePanel() {
+  if (!panelOn) return;
+  const D = DISEASES[state.disease], s = state.mode === 'disease' ? state.severity : 0, L = labsOf(D, s);
+  const a = $('#vGfr'); if (!a) return; a.innerHTML = `${L.egfr}<small>mL/min</small>`; a.className = cls(L.egfr, 90, 45, true);
+  const b = $('#vCr'); b.innerHTML = `${L.creat}<small>mg/dL</small>`; b.className = cls(+L.creat, 1.2, 2);
+  const c = $('#vBp'); c.innerHTML = `${L.sbp}/${L.dbp}`; c.className = cls(L.sbp, 130, 150);
+  $$('#dip .pad').forEach((p, i) => {
+    const [k, , c0, c1] = PADS[i], v = (D.dip[k] || 0) * s, t = k === 'nitrite' ? (v < 0.3 ? 0 : 0.8) : v;
+    _c.set(c0).lerp(new THREE.Color(c1), t); $('i', p).style.setProperty('--pc', '#' + _c.getHexString());
+    const tx = dipText(k, v), el = $('b', p); el.textContent = tx; el.className = tx === 'Neg' ? '' : tx === '+++' || tx === '++' ? 'hi' : 'pos';
+  });
+  const j = jobs(D, s);
+  $$('#abil .abil-row').forEach((r, i) => { const p = Math.round(j[i] * 100); $('i', r).style.width = p + '%'; $('em', r).textContent = p + '%'; });
+}
+function diseaseMount(D, key) { panelOn = true; if (key === 'bph') setSex('m'); updatePanel(); }
+function diseaseSync() { updatePanel(); }
+function diseaseLeave() { panelOn = false; }
+function hudMetric(D) {
+  const L = labsOf(D, state.mode === 'disease' ? state.severity : 0), c = cls(L.egfr, 90, 45, true);
+  return `<span class="iop ${c === 'bad' ? 'high' : c}">eGFR ${L.egfr}</span>`;
+}
+
+
+/* =====================================================================
+   Which layers to reveal when a part or condition opens
+   ===================================================================== */
+const PART_LAYERS = { leftKidney: ['kidneys'], rightKidney: ['kidneys'], cortex: ['kidneys'], medulla: ['kidneys'], calyces: ['kidneys'], adrenal: ['kidneys'], glomerulus: ['zoom'], tubules: ['zoom'], collectingDuct: ['zoom'], ureters: ['tract'], bladder: ['tract'], sphincters: ['tract'], urethra: ['tract'], prostate: ['tract'], renalArtery: ['vessels'], renalVein: ['vessels'], aorta: ['vessels'], skeleton: ['body'] };
+for (const k in PART_LAYERS) PARTS[k].layers = PART_LAYERS[k];
+const D_LAYERS = { stones: ['tract', 'kidneys', 'flow'], uti: ['tract', 'flow'], ckd: ['kidneys', 'zoom'], pkd: ['kidneys', 'zoom'], bph: ['tract', 'flow'], bladderCa: ['tract', 'vessels'] };
+for (const k in D_LAYERS) DISEASES[k].layers = D_LAYERS[k];
+
+
+/* =====================================================================
+   Kit hooks
+   ===================================================================== */
+const TRIP = {
+  nephron: { v: 'nephron', part: 'tubules', cut: 'none', note: '<b>Nephron</b> · The glomerulus filters the blood (red); the filtrate (yellow) runs through the tubule, which takes back water and nutrients (blue).' },
+  pelvis: { v: 'kidneyOpen', part: 'calyces', cut: 'open', note: '<b>Renal pelvis</b> · Urine drips from the tips of the pyramids into the calyces, which funnel it into the pelvis and on to the ureter.' },
+  ureter: { v: 'ureter', part: 'ureters', cut: 'none', note: '<b>Ureter</b> · Waves of muscle squeeze urine down to the bladder in small spurts every few seconds.' },
+  bladder: { v: 'bladderOpen', part: 'bladder', cut: 'open', note: '<b>Bladder</b> · It stretches as it fills; at about 200 mL you feel the first urge. Then the detrusor muscle squeezes it empty.' },
+  urethra: { v: 'urethra', part: 'urethra', cut: 'none', note: '<b>Urethra</b> · Both sphincters relax and urine leaves the body. Switch between female and male above.' },
+};
+const TRIP_DEFAULT = 'The glowing dots are urine (yellow) and blood (red and blue). Watch the bladder fill and empty. Tap a stop to fly there.';
+function setTrip(k) {
+  state.trip = k;
+  $$('#tripChips button').forEach(b => b.classList.toggle('on', b.dataset.t === k));
+  $('#tripNote').innerHTML = k ? TRIP[k].note : TRIP_DEFAULT;
+  if (!k) return;
+  const T = TRIP[k];
+  setLayer('flow', true); if (k === 'nephron') setLayer('zoom', true);
+  setCut(T.cut); flyTo(T.v);
+  flash.key = T.part; flash.color.set('#ffd60a'); flash.until = performance.now() + 1800;
+}
+function applySex() {
+  for (const s of ['f', 'm']) for (const o of SEX_OBJ[s]) o.visible = state.sex === s && state.layers[o === penis ? 'body' : 'tract'];
+}
+function setSex(s) {
+  state.sex = s;
+  $$('#sexChips button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  applySex();
+}
+function labelHidden(l) { return (l.sex && l.sex !== state.sex) || (l.open && OPEN.value < 0.5); }
+function onLayer() { applySex(); }
+function organHighlight(key) { if (key === 'prostate' && state.sex !== 'm') setSex('m'); }
+/* Clicks pass through the half of each structure that the Opened view has sliced away */
+function hitHidden(h) {
+  if (OPEN.value < 0.02 || !h.face) return false;
+  const A = h.object.geometry && h.object.geometry.attributes.aSide; if (!A) return false;
+  const m = h.object.material; if (!(m.userData && (m.userData.U || m.userData.slice))) return false;
+  return (A.getX(h.face.a) + A.getX(h.face.b) + A.getX(h.face.c)) / 3 > 1.03 - 1.03 * OPEN.value;
+}
+
+/* Every tissue-shader mesh gets the attributes its shader reads; each kidney is sliced by one plane */
+uro.updateMatrixWorld(true);
+uro.traverse(o => {
+  if (!o.isMesh || !o.material.userData) return;
+  const g = o.geometry;
+  if (o.material.userData.U) { withT(g); fillAttr(g, 'aR', 0); fillAttr(g, 'aBump', 0); }
+  if ((o.material.userData.U || o.material.userData.slice) && !g.attributes.aSide) setSideFromBox(o);
+});
+for (const side of ['L', 'R']) {
+  const K = kidneys[side];
+  K.g.traverse(o => { if (o.isMesh) setSidePlane(o, KID[side].c, K.n, 0.16); });
+}
+function organInit() {
+  $$('#tripChips button').forEach(b => b.addEventListener('click', () => setTrip(state.trip === b.dataset.t ? null : b.dataset.t)));
+  $$('#sexChips button').forEach(b => b.addEventListener('click', () => setSex(b.dataset.s)));
+  setSex(state.sex);
+}
+function organFrame(dt, time) {
+  TIME.value = time;
+  OPEN.value += ((state.cut === 'open' ? 1 : 0) - OPEN.value) * (1 - Math.exp(-dt * 4));
+  if (Math.abs(OPEN.value - (state.cut === 'open' ? 1 : 0)) < 0.002) OPEN.value = state.cut === 'open' ? 1 : 0;
+  const S = sevVal();
+  updateBladder(Math.min(dt, 0.1), S);
+  updateStructures(time, S);
+  updateParticles(time, S);
+  if (panelOn && time - panelAt > 0.15) { panelAt = time; updatePanel(); }
+}
+
+/* ===================== Atlas kit · UI & app loop ===================== */
+/* ---------------------------------------------------------------------
+   State
+   --------------------------------------------------------------------- */
+const state = Object.assign({
+  mode: 'normal', disease: CONFIG.defaultDisease || Object.keys(DISEASES)[0], severity: 0.75, cut: 'none', labels: true, rotate: false,
+  sel: null, tab: 'anatomy', layers: Object.fromEntries(LAYERS.map(l => [l[0], l[3]])),
+}, CONFIG.state || {});
+/* sev[d] eases toward the chosen severity of the active condition (0 for the rest) */
+const sev = Object.fromEntries(Object.keys(DISEASES).map(k => [k, 0]));
+const stageOf = (D, v) => D.stages[Math.min(D.stages.length - 1, Math.floor(v * D.stages.length * 0.9999))];
+
+/* ---------------------------------------------------------------------
+   Highlighting
+   --------------------------------------------------------------------- */
+const HL_COLOR = new THREE.Color('#0a84ff');
+const flash = { key: null, color: new THREE.Color(), until: 0 };
+let hlKey = null;
+function matsOf(key) { return (partMeshes[key] || []).map(m => m.material).filter((m, i, a) => m && 'emissive' in m && a.indexOf(m) === i); }
+const baseEmissive = new Map();
+function restoreEmissive() { baseEmissive.forEach((v, m) => { m.emissive.copy(v.c); m.emissiveIntensity = v.i; }); baseEmissive.clear(); }
+function updateHighlight(time) {
+  restoreEmissive();
+  const now = performance.now();
+  const key = flash.until > now ? flash.key : hlKey;
+  const col = flash.until > now ? flash.color : HL_COLOR;
+  const amt = 0.22 + 0.28 * (0.5 + 0.5 * Math.sin(time * 4.2));
+  organHighlight(key, col, amt);
+  if (!key) return;
+  for (const m of matsOf(key)) { baseEmissive.set(m, { c: m.emissive.clone(), i: m.emissiveIntensity }); m.emissive.copy(col); m.emissiveIntensity = amt; }
+}
+
+/* ---------------------------------------------------------------------
+   Camera: fly-to, cutaway, layout offset
+   --------------------------------------------------------------------- */
+const fly = { active: false, t: 0, dur: 1, p0: new THREE.Vector3(), p1: new THREE.Vector3(), t0: new THREE.Vector3(), t1: new THREE.Vector3() };
+const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function flyTo(name, dur = 1.15) {
+  const v = VIEWS[name]; if (!v) return;
+  fly.p0.copy(camera.position); fly.t0.copy(controls.target);
+  fly.t1.fromArray(v.t); fly.p1.fromArray(v.p).sub(fly.t1).multiplyScalar(isMobile() ? 0.98 : 1.14).add(fly.t1);
+  fly.t = 0; fly.dur = reduceMotion ? 0.01 : dur; fly.active = true;
+}
+controls.addEventListener('start', () => { fly.active = false; if (state.rotate) setRotate(false); });
+function setCut(c) { if (!c || !CUTS[c]) return; state.cut = c; setSeg($('#cutSeg'), c); }
+const cutTarget = c => { const t = CUTS[c] || {}; return { x: t.x ?? 3, y: t.y ?? 3, z: t.z ?? 3 }; };
+const cutActive = () => Math.min(clipCur.y, clipCur.z) < 1 || clipCur.x < 1;
+const layout = { ox: 0, oy: 0, fov: 32 };
+let sheetPx = 0;
+function layoutTarget() {
+  const W = innerWidth, H = innerHeight;
+  let ox = 0, oy = 0, visW = W, visH = H - 70;
+  if (isMobile()) { oy = (sheetPx - 58) / 2; visH = H - sheetPx - 120; }
+  else if (!document.body.classList.contains('panel-hidden')) { const pw = $('#panel').offsetWidth + 16; ox = pw / 2; visW = W - pw; }
+  const t1 = Math.tan(23 * DEG) * H / Math.max(visW, 220);
+  const t2 = Math.tan(18.5 * DEG) * H / Math.max(visH, 180);
+  const fov = 2 * Math.atan(Math.max(t1, t2, Math.tan(15 * DEG))) / DEG;
+  return { ox, oy, fov: Math.min(fov, 95) };
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
+  if (isMobile()) { if (!sheetPx) setSheet('h', false); else setSheet(sheetState, false); }
+}
+addEventListener('resize', resize);
+
+/* ---------------------------------------------------------------------
+   Labels. LABEL_DEFS: { k, p:[x,y,z], pCut?, layer?, inside?, whole?,
+   minor?, mid?, left? } — pCut is used while a cutaway is active.
+   --------------------------------------------------------------------- */
+const LABELS = LABEL_DEFS.map(l => {
+  const el = document.createElement('div');
+  el.className = 'lbl' + (l.left ? ' left' : ''); el.innerHTML = `<i></i><b></b><span>${PARTS[l.k].name}</span>`;
+  el.addEventListener('click', e => { e.stopPropagation(); if (quiz.active) return; openPart(l.k, { fly: false }); });
+  $('#labels').appendChild(el);
+  return { ...l, el, pos: V3(...l.p), posCut: l.pCut ? V3(...l.pCut) : null, vis: false };
+});
+const _v = new THREE.Vector3();
+function updateLabels() {
+  const W = innerWidth, H = innerHeight;
+  const cut = cutActive();
+  const show = state.labels && !quiz.active && !introRunning;
+  const camDist = camera.position.distanceTo(controls.target) * Math.tan(layout.fov * DEG / 2) / Math.tan(16 * DEG);
+  for (const l of LABELS) {
+    let vis = show;
+    const pos = cut && l.posCut ? l.posCut : l.pos;
+    if (vis && l.layer && !state.layers[l.layer]) vis = false;
+    if (vis && l.inside && !cut) vis = false;
+    if (vis && l.whole && cut) vis = false;
+    if (vis && (l.minor || (l.mid && isMobile())) && camDist > (CONFIG.minorDist || 4.4) && hlKey !== l.k) vis = false;
+    if (vis && labelHidden(l, pos)) vis = false;
+    if (vis) {
+      _v.copy(pos).project(camera);
+      if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) vis = false;
+      const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
+      l.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)${l.left ? ' translateX(-100%)' : ''}`;
+    }
+    if (vis !== l.vis) { l.vis = vis; l.el.classList.toggle('vis', vis); l.el.classList.toggle('off', !vis); }
+    l.el.classList.toggle('sel', hlKey === l.k);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Picking
+   --------------------------------------------------------------------- */
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const GLASS = new Set(CONFIG.glass || []);
+function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3) || (typeof hitHidden === 'function' && hitHidden(h)); }
+function partOfHit(h) { const u = h.object.userData; return u.partAt ? u.partAt(h.object.worldToLocal(h.point.clone()), h) : u.part; }
+function pick(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  raycaster.params.Points = { threshold: 0.02 };
+  const hits = raycaster.intersectObjects(pickables, false).filter(h => isShown(h.object) && !clippedAway(h));
+  if (!hits.length) return null;
+  const hit = hits.find(h => !GLASS.has(partOfHit(h))) || hits[0];
+  return partOfHit(hit);
+}
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; closeLayers(); });
+canvas.addEventListener('pointerup', e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dtm = performance.now() - down.t; down = null;
+  if (moved > 7 || dtm > 600) return;
+  const k = pick(e.clientX, e.clientY);
+  if (quiz.active) { if (k) quizAnswer(k); return; }
+  if (k) openPart(k, { fly: false });
+});
+let hoverQueued = null;
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') hoverQueued = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerleave', () => { hoverQueued = null; $('#tip').classList.remove('show'); canvas.style.cursor = ''; });
+function processHover() {
+  if (!hoverQueued) return;
+  const { x, y } = hoverQueued; hoverQueued = null;
+  if (down && (Math.abs(down.x - x) > 3)) { $('#tip').classList.remove('show'); return; }
+  const k = pick(x, y), tip = $('#tip');
+  if (k && !quiz.active) { tip.textContent = PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
+  else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : state.move ? 'move' : 'grab'; }
+}
+
+/* ---------------------------------------------------------------------
+   UI — segmented controls, lists, detail pages
+   --------------------------------------------------------------------- */
+function setSeg(el, v) {
+  const btns = $$('button', el); const i = Math.max(0, btns.findIndex(b => b.dataset.v === v));
+  el.style.setProperty('--n', btns.length); el.style.setProperty('--i', i);
+  btns.forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); });
+}
+function segInit(el, cb) { setSeg(el, $('button.on', el)?.dataset.v || $('button', el).dataset.v); $$('button', el).forEach(b => b.addEventListener('click', () => { setSeg(el, b.dataset.v); cb(b.dataset.v); })); }
+segInit($('#modeSeg'), v => setMode(v));
+segInit($('#tabSeg'), v => setTab(v));
+segInit($('#cutSeg'), v => setCut(v));
+
+function setTab(t) {
+  state.tab = t; setSeg($('#tabSeg'), t);
+  ['anatomy', 'conditions', 'quiz'].forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
+  if (t === 'quiz' && !quiz.active) renderQuiz();
+}
+function setMode(m) {
+  state.mode = m; setSeg($('#modeSeg'), m);
+  $('#modeSeg').classList.toggle('disease', m === 'disease');
+  if (m === 'disease' && !(state.sel && state.sel.type === 'disease')) openDisease(state.disease);
+  updateHUD(); refreshDiseaseDetail();
+}
+function renderAnatomyList(q = '') {
+  q = q.trim().toLowerCase(); let html = '';
+  for (const [title, keys] of GROUPS) {
+    const ks = keys.filter(k => !q || (PARTS[k].name + ' ' + PARTS[k].tag + ' ' + PARTS[k].group).toLowerCase().includes(q));
+    if (!ks.length) continue;
+    html += `<div class="group-title">${title}</div><div class="list">` + ks.map(k => `<button class="row" data-part="${k}"><span class="row-ico" style="--c:${PARTS[k].c}"></span><span class="row-text"><span class="row-title">${PARTS[k].name}</span><span class="row-sub">${esc(PARTS[k].tag)}</span></span>${ICONS.chev}</button>`).join('') + '</div>';
+  }
+  $('#anatomyList').innerHTML = html || '<div class="empty">No matching structures</div>';
+  $$('#anatomyList .row').forEach(b => b.addEventListener('click', () => openPart(b.dataset.part)));
+}
+$('#search').addEventListener('input', e => renderAnatomyList(e.target.value));
+function renderConditionList() {
+  const card = k => { const d = DISEASES[k]; return `<button class="card" data-d="${k}" style="--c:${d.c}"><span class="card-ico">${ICONS.d[k] || ''}</span><span><h4>${d.name}</h4><p>${d.tag}</p><span class="tag">Affects: ${d.where}</span></span></button>`; };
+  $('#conditionList').innerHTML = CONFIG.conditionGroups.map(([t, keys]) => `<div class="group-title">${t}</div>` + keys.map(card).join('')).join('');
+  $$('#conditionList .card').forEach(b => b.addEventListener('click', () => openDisease(b.dataset.d)));
+}
+const pages = $('#pages');
+function push() { pages.classList.add('pushed'); $('#detailBody').scrollTop = 0; $('#detailHead').classList.remove('scrolled'); if (isMobile() && sheetState === 'c') setSheet('h'); }
+function pop() { pages.classList.remove('pushed'); state.sel = null; hlKey = null; markActive(); leaveDisease(); }
+$('#backBtn').addEventListener('click', pop);
+$('#detailBody').addEventListener('scroll', e => $('#detailHead').classList.toggle('scrolled', e.target.scrollTop > 60));
+function markActive() {
+  $$('#anatomyList .row').forEach(r => r.classList.toggle('active', state.sel?.type === 'part' && r.dataset.part === state.sel.key));
+  $$('#conditionList .card').forEach(r => r.classList.toggle('active', state.sel?.type === 'disease' && r.dataset.d === state.sel.key));
+}
+function factsHTML(f) { return `<div class="facts">${f.map(([v, l]) => `<div class="fact"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`; }
+let inDisease = false;
+function leaveDisease() { if (inDisease) { inDisease = false; diseaseLeave(); } }
+
+function openPart(key, { fly = true } = {}) {
+  const P = PARTS[key]; if (!P) return;
+  leaveDisease();
+  state.sel = { type: 'part', key }; hlKey = key;
+  (P.layers || []).forEach(l => setLayer(l, true));
+  if (fly) { setCut(P.cut || 'none'); flyTo(P.view); }
+  else if (P.cut && state.cut === 'none') setCut(P.cut);
+  const rel = P.related ? DISEASES[P.related] : null;
+  $('#headTitle').textContent = P.name;
+  $('#detailBody').innerHTML = `
+    <div style="--c:${P.c}">
+      <div class="eyebrow">${P.group}</div>
+      <h2 class="d-title">${P.name}</h2>
+      <p class="lede">${P.tag}</p>
+      <div class="sec"><p>${P.about}</p></div>
+      <div class="sec">${factsHTML(P.facts)}</div>
+      <div class="sec"><h3>Function</h3><div class="box"><p>${P.fn}</p></div></div>
+      <div class="sec"><h3>Clinical relevance</h3><div class="box"><p>${P.clin}</p></div></div>
+      <div class="sec compare-row"><button class="btn ghost" id="focusBtn">${ICONS.target} Focus view</button></div>
+      ${rel ? `<div class="sec"><h3>Related condition</h3><button class="card" id="relBtn" style="--c:${rel.c};margin-top:0"><span class="card-ico">${ICONS.d[P.related] || ''}</span><span><h4>${rel.name}</h4><p>${rel.tag}</p><span class="tag">Explore in 3D →</span></span></button></div>` : ''}
+    </div>`;
+  $('#focusBtn').addEventListener('click', () => { setCut(P.cut || 'none'); flyTo(P.view); });
+  if (rel) $('#relBtn').addEventListener('click', () => openDisease(P.related));
+  push(); markActive();
+}
+
+function openDisease(key) {
+  const D = DISEASES[key]; if (!D) return;
+  leaveDisease();
+  state.disease = key; state.sel = { type: 'disease', key }; hlKey = null;
+  if (state.mode !== 'disease') { state.mode = 'disease'; setSeg($('#modeSeg'), 'disease'); $('#modeSeg').classList.add('disease'); }
+  (D.layers || []).forEach(l => setLayer(l, true));
+  setCut(D.cut); flyTo(D.view);
+  $('#headTitle').textContent = D.name;
+  const pct = Math.round(state.severity * 100);
+  const extras = diseaseExtras(D, key);
+  $('#detailBody').innerHTML = `
+    <div style="--c:${D.c}">
+      <div class="eyebrow">Condition · ${D.where}</div>
+      <h2 class="d-title">${D.name}</h2>
+      <p class="lede">${D.tag}</p>
+      <div class="sec compare-row" id="nd">
+        <button class="btn ${state.mode === 'normal' ? '' : 'ghost'}" data-m="normal" style="${state.mode === 'normal' ? 'background:#3a3a3c' : ''}">Normal</button>
+        <button class="btn ${state.mode === 'disease' ? 'tinted' : 'ghost'}" data-m="disease">Diseased</button>
+      </div>
+      <div class="sec"><div class="box">
+        <div class="sev-head"><span class="sev-stage" id="sevStage"></span><span class="sev-val" id="sevVal"></span></div>
+        <input type="range" id="sevRange" min="0" max="100" value="${pct}" aria-label="Severity" style="--c2:${D.c}">
+        <div class="sev-ticks">${D.stages.map(s => `<span>${s}</span>`).join('')}</div>
+      </div></div>
+      ${extras}
+      <div class="sec"><p>${D.overview}</p></div>
+      <div class="sec"><h3>What changes in the model</h3><div class="box"><ul class="checks">${D.model.map(m => `<li><i>${ICONS.check}</i><span>${m}</span></li>`).join('')}</ul></div></div>
+      <div class="sec"><h3>Symptoms</h3><div class="chips">${D.symptoms.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
+      <div class="sec"><h3>Risk factors</h3><div class="chips">${D.risks.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
+      <div class="sec"><h3>Treatment</h3><div class="box"><p>${D.treatment}</p></div></div>
+      <div class="sec">${factsHTML(D.facts)}</div>
+      <div class="sec"><button class="btn tinted" id="partBtn">${ICONS.target} Learn about the ${PARTS[D.part].name.toLowerCase()}</button></div>
+    </div>`;
+  inDisease = true;
+  const range = $('#sevRange');
+  const sync = () => {
+    const v = range.value / 100; state.severity = v;
+    range.style.setProperty('--p', range.value + '%');
+    $('#sevStage').textContent = stageOf(D, v);
+    $('#sevVal').textContent = range.value + '%';
+    updateHUD(); diseaseSync();
+  };
+  range.addEventListener('input', () => { if (state.mode !== 'disease') setMode('disease'); sync(); });
+  $$('#nd .btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  $('#partBtn').addEventListener('click', () => openPart(D.part));
+  diseaseMount(D, key);
+  sync();
+  push(); markActive(); updateHUD();
+}
+function refreshDiseaseDetail() {
+  const nd = $('#nd'); if (!nd || !(state.sel && state.sel.type === 'disease')) return;
+  const [bn, bd] = $$('.btn', nd);
+  bn.className = 'btn ' + (state.mode === 'normal' ? '' : 'ghost'); bn.style.background = state.mode === 'normal' ? '#3a3a3c' : '';
+  bd.className = 'btn ' + (state.mode === 'disease' ? 'tinted' : 'ghost');
+  diseaseSync();
+}
+
+/* HUD */
+function updateHUD() {
+  const hud = $('#hud');
+  if (quiz.active) {
+    hud.style.setProperty('--c', '#bf5af2');
+    hud.innerHTML = `<span class="dot"></span><span>Find the <b>${PARTS[quiz.order[quiz.q]]?.name || ''}</b></span><span class="sub">${Math.min(quiz.q + 1, quiz.order.length)}/${quiz.order.length}</span>`;
+    hud.classList.add('show'); return;
+  }
+  if (state.mode !== 'disease') { hud.classList.remove('show'); return; }
+  const D = DISEASES[state.disease];
+  hud.style.setProperty('--c', D.c);
+  hud.innerHTML = `<span class="dot"></span><span>${D.short || D.name}</span><span class="sub">${stageOf(D, state.severity)}</span>${hudMetric(D)}`;
+  hud.classList.add('show');
+}
+
+/* Layers */
+function setLayer(k, on) {
+  state.layers[k] = on;
+  (layerObjs[k] || []).forEach(o => o.visible = on);
+  onLayer(k, on);
+  const cb = $(`#layer-${k}`); if (cb) cb.checked = on;
+}
+$('#layerList').innerHTML = LAYERS.map(([k, n, c]) => `<div class="tog"><span class="sw-dot" style="--c:${c}"></span><label class="name" for="layer-${k}">${n}</label><span class="switch"><input type="checkbox" id="layer-${k}"><span></span></span></div>`).join('');
+function closeLayers() { $('#layers').classList.remove('open'); $('#layersBtn').classList.remove('on'); $('#layersBtn').setAttribute('aria-expanded', 'false'); }
+$('#layersBtn').addEventListener('click', e => { e.stopPropagation(); const o = !$('#layers').classList.contains('open'); $('#layers').classList.toggle('open', o); $('#layersBtn').classList.toggle('on', o); $('#layersBtn').setAttribute('aria-expanded', o); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#layers') && !e.target.closest('#layersBtn')) closeLayers(); });
+
+/* Dock buttons */
+function setLabels(on) { state.labels = on; $('#labelsBtn').classList.toggle('on', on); $('#labelsBtn').setAttribute('aria-pressed', on); }
+function setRotate(on) { state.rotate = on; controls.autoRotate = on; $('#rotateBtn').classList.toggle('on', on); $('#rotateBtn').setAttribute('aria-pressed', on); }
+/* Move mode: a left-drag (or one finger) slides the model instead of turning it */
+function setMove(on) {
+  state.move = on;
+  controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  controls.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+  controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  $('#moveBtn').classList.toggle('on', on); $('#moveBtn').setAttribute('aria-pressed', on);
+  canvas.style.cursor = on ? 'move' : '';
+}
+$('#moveBtn').addEventListener('click', () => setMove(!state.move));
+$('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
+$('#rotateBtn').addEventListener('click', () => setRotate(!state.rotate));
+$('#resetBtn').addEventListener('click', () => { setRotate(false); setCut(CONFIG.resetCut || 'none'); flyTo(CONFIG.heroView || 'hero'); });
+$('#panelToggle').addEventListener('click', () => document.body.classList.toggle('panel-hidden'));
+
+/* About modal */
+const about = $('#about');
+$('#aboutBtn').addEventListener('click', () => about.classList.add('open'));
+$('#aboutClose').addEventListener('click', () => about.classList.remove('open'));
+about.addEventListener('click', e => { if (e.target === about) about.classList.remove('open'); });
+addEventListener('keydown', e => {
+  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, select, [contenteditable]')) { setMove(!state.move); return; }
+  if (e.key !== 'Escape') return;
+  if (about.classList.contains('open')) about.classList.remove('open');
+  else if ($('#layers').classList.contains('open')) closeLayers();
+  else if (pages.classList.contains('pushed')) pop();
+});
+
+/* Toast */
+let toastTimer;
+function toast(html, kind) { const t = $('#toast'); t.innerHTML = html; t.className = 'show ' + kind; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = kind, 1500); }
+
+/* ---------------------------------------------------------------------
+   Quiz — "Structure Spotter"
+   --------------------------------------------------------------------- */
+const quiz = { active: false, q: 0, score: 0, order: [], locked: false, missed: [] };
+const QUIZ_N = Math.min(8, CONFIG.quizPool.length);
+function renderQuiz() {
+  const el = $('#tab-quiz');
+  if (!quiz.active && !quiz.order.length) {
+    el.innerHTML = `<div class="quiz-hero"><div class="big">${$('.brand-mark').innerHTML.replace(/width="22" height="22"/, 'width="36" height="36"')}</div>
+      <h3>Structure Spotter</h3><p>We'll name a structure — you tap it on the 3D model. Labels are hidden; rotate and zoom as much as you like.</p>
+      <button class="btn" id="qStart">Start ${QUIZ_N}-question quiz</button></div>
+      <p class="intro-note" style="text-align:center">Great for warm-ups, self-study, and checking understanding after a lesson.</p>`;
+    $('#qStart').addEventListener('click', startQuiz); return;
+  }
+  if (quiz.active) {
+    const k = quiz.order[quiz.q];
+    el.innerHTML = `<div class="q-count">Question ${quiz.q + 1} of ${quiz.order.length} · Score ${quiz.score}</div>
+      <div class="progress"><i style="width:${quiz.q / quiz.order.length * 100}%"></i></div>
+      <div class="q-prompt">Find the <em>${PARTS[k].name}</em></div>
+      <div class="q-sub">${PARTS[k].tag}. Tap it on the model.</div>
+      <div class="q-actions"><button class="btn ghost" id="qHint">${ICONS.target} Hint</button><button class="btn ghost" id="qSkip">Skip</button></div>
+      <div class="q-actions" style="margin-top:8px"><button class="btn ghost" id="qEnd" style="color:#ff6961">End quiz</button></div>`;
+    $('#qHint').addEventListener('click', () => { flash.key = k; flash.color.set('#bf5af2'); flash.until = performance.now() + 1600; (PARTS[k].layers || []).forEach(l => setLayer(l, true)); setCut(PARTS[k].cut || CONFIG.quizCut || 'none'); flyTo(PARTS[k].view); });
+    $('#qSkip').addEventListener('click', () => { quiz.missed.push(k); nextQ(); });
+    $('#qEnd').addEventListener('click', () => endQuiz(true));
+    return;
+  }
+  const pct = quiz.score / quiz.order.length, C = 2 * Math.PI * 52;
+  const msg = pct === 1 ? 'Perfect score!' : pct >= 0.75 ? 'Excellent work' : pct >= 0.5 ? 'Good effort' : 'Keep exploring';
+  el.innerHTML = `<div class="quiz-hero"><div class="score-ring"><svg width="120" height="120"><circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,.1)" stroke-width="10" fill="none"/><circle cx="60" cy="60" r="52" stroke="url(#qg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/><defs><linearGradient id="qg"><stop offset="0" stop-color="#5e5ce6"/><stop offset="1" stop-color="#bf5af2"/></linearGradient></defs></svg><b>${quiz.score}/${quiz.order.length}</b></div>
+    <h3>${msg}</h3><p>${quiz.missed.length ? 'Review: ' + [...new Set(quiz.missed)].map(k => `<a href="#" data-p="${k}" style="color:#9d8cff">${PARTS[k].name}</a>`).join(', ') : 'You identified every structure.'}</p>
+    <button class="btn" id="qAgain">Try again</button></div>`;
+  $('#qAgain').addEventListener('click', startQuiz);
+  $$('#tab-quiz a[data-p]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openPart(a.dataset.p); }));
+}
+function startQuiz() {
+  const pool = [...CONFIG.quizPool]; for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  Object.assign(quiz, { active: true, q: 0, score: 0, order: pool.slice(0, QUIZ_N), locked: false, missed: [] });
+  if (pages.classList.contains('pushed')) pop();
+  if (state.mode === 'disease') setMode('normal');
+  (CONFIG.quizLayers || []).forEach(k => setLayer(k, true));
+  setCut(CONFIG.quizCut || 'none'); flyTo(CONFIG.heroView || 'hero');
+  if (isMobile()) setSheet('c');
+  renderQuiz(); updateHUD();
+}
+function quizAnswer(k) {
+  if (quiz.locked) return;
+  const target = quiz.order[quiz.q]; quiz.locked = true;
+  if (k === target) { quiz.score++; toast(`${ICONS.check} Correct — ${PARTS[k].name}`, 'ok'); flash.key = k; flash.color.set('#30d158'); }
+  else { quiz.missed.push(target); toast(`That's the ${PARTS[k].name}`, 'bad'); flash.key = target; flash.color.set('#ff9f0a'); }
+  flash.until = performance.now() + 1100;
+  setTimeout(nextQ, 1150);
+}
+function nextQ() { quiz.locked = false; quiz.q++; if (quiz.q >= quiz.order.length) endQuiz(); else { renderQuiz(); updateHUD(); } }
+function endQuiz(aborted) { quiz.active = false; if (aborted) quiz.order = []; renderQuiz(); updateHUD(); if (isMobile()) setSheet('h'); }
+
+/* ---------------------------------------------------------------------
+   Mobile bottom sheet
+   --------------------------------------------------------------------- */
+let sheetState = 'h';
+const SNAP = { c: () => 118, h: () => Math.round(innerHeight * 0.44), f: () => Math.round(innerHeight * 0.86) };
+function setSheet(s) {
+  sheetState = s;
+  if (!isMobile()) { sheetPx = 0; return; }
+  sheetPx = SNAP[s](); document.documentElement.style.setProperty('--sheet', sheetPx + 'px');
+}
+{
+  const gb = $('#grabber'), panel = $('#panel');
+  let drag = null;
+  gb.addEventListener('pointerdown', e => { if (!isMobile()) return; drag = { y: e.clientY, h: sheetPx, t: performance.now(), moved: false }; gb.setPointerCapture(e.pointerId); panel.classList.add('dragging'); });
+  gb.addEventListener('pointermove', e => {
+    if (!drag) return; const dy = drag.y - e.clientY; if (Math.abs(dy) > 4) drag.moved = true;
+    sheetPx = clamp(drag.h + dy, 90, innerHeight * 0.92); document.documentElement.style.setProperty('--sheet', sheetPx + 'px');
+  });
+  const end = e => {
+    if (!drag) return; panel.classList.remove('dragging');
+    if (!drag.moved) { setSheet(sheetState === 'f' ? 'h' : sheetState === 'h' ? 'f' : 'h'); drag = null; return; }
+    const v = (drag.y - e.clientY) / Math.max(1, performance.now() - drag.t);
+    let best = 'h', bd = 1e9; for (const k of ['c', 'h', 'f']) { const d = Math.abs(SNAP[k]() - sheetPx - v * 180); if (d < bd) { bd = d; best = k; } }
+    setSheet(best); drag = null;
+  };
+  gb.addEventListener('pointerup', end); gb.addEventListener('pointercancel', end);
+}
+
+/* ---------------------------------------------------------------------
+   Main loop
+   --------------------------------------------------------------------- */
+const clock = new THREE.Clock();
+let introRunning = true, frame = 0;
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05), time = clock.elapsedTime;
+  frame++;
+  if (fly.active) {
+    fly.t += dt / fly.dur; const e = easeIO(Math.min(1, fly.t));
+    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e);
+    if (fly.t >= 1) fly.active = false;
+  }
+  controls.update();
+
+  const ct = cutTarget(state.cut), kc = 1 - Math.exp(-dt * 5);
+  for (const a of ['x', 'y', 'z']) clipCur[a] += (ct[a] - clipCur[a]) * kc;
+  planeX.constant = clipCur.x; planeY.constant = clipCur.y; planeZ.constant = clipCur.z;
+
+  const kd = 1 - Math.exp(-dt * 3.2);
+  for (const d in sev) {
+    const tgt = state.mode === 'disease' && state.disease === d ? state.severity : 0;
+    sev[d] += (tgt - sev[d]) * kd; if (Math.abs(tgt - sev[d]) < 0.0015) sev[d] = tgt;
+  }
+  organFrame(dt, time);
+  updateHighlight(time);
+
+  const L = layoutTarget(), kl = 1 - Math.exp(-dt * 7);
+  layout.ox += (L.ox - layout.ox) * kl; layout.oy += (L.oy - layout.oy) * kl; layout.fov += (L.fov - layout.fov) * kl;
+  const W = innerWidth, H = innerHeight;
+  camera.fov = layout.fov; camera.aspect = W / H;
+  camera.setViewOffset(W, H, -layout.ox, layout.oy, W, H);
+  camera.updateProjectionMatrix();
+
+  if (frame % 2 === 0) processHover();
+  updateLabels();
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+/* ---------------------------------------------------------------------
+   Boot
+   --------------------------------------------------------------------- */
+LAYERS.forEach(([k]) => { $(`#layer-${k}`).addEventListener('change', e => setLayer(k, e.target.checked)); setLayer(k, state.layers[k]); });
+organInit();
+renderAnatomyList();
+renderConditionList();
+renderQuiz();
+resize();
+if (isMobile()) setSheet('h');
+updateHUD();
+requestAnimationFrame(tick);
+window.__atlasReady = true;
+setTimeout(() => {
+  $('#loader').classList.add('done');
+  flyTo(CONFIG.heroView || 'hero', 2.0);
+  setTimeout(() => { setCut(CONFIG.introCut || 'none'); introRunning = false; }, 1500);
+}, 250);
+
+</script>
+</body>
+</html>
