@@ -16,6 +16,8 @@ atlas-kit/
     organ.html        <!--@KEY--> text blocks (title, icon, cut buttons, about…)
     organ.css         organ-only styles (may be empty)
     organ.js          the organ: data, 3D model and hooks
+    organ.data        optional: base64 data inlined as ORGAN_DATA (the skeleton's baked
+                      BodyParts3D bone meshes — see organs/skeletal/tools/README.md)
 ```
 
 Change the design once in `kit/` and rebuild: every organ picks it up.

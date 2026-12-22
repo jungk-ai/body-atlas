@@ -13,6 +13,7 @@ and an organ folder:
     organs/<id>/organ.html   page fragments (<!--@KEY--> blocks)
     organs/<id>/organ.css    organ-only styles
     organs/<id>/organ.js     content, 3D model and hooks (see README.md)
+    organs/<id>/organ.data   optional: base64 data inlined as ORGAN_DATA (e.g. baked meshes)
 
 Usage:  python3 build.py            # build every organ
         python3 build.py heart ear  # build the named organs
@@ -51,6 +52,11 @@ def build(organ):
     undefined = [n for n in REQUIRED_JS if not re.search(rf"\b(const|let|function)\s+{n}\b", js)]
     if undefined:
         sys.exit(f"{organ}: organ.js must define {undefined}")
+    if (d / "organ.data").exists():
+        data = read(d / "organ.data").strip()
+        if not re.fullmatch(r"[A-Za-z0-9+/=]*", data):
+            sys.exit(f"{organ}: organ.data must be plain base64")
+        js = f"const ORGAN_DATA = '{data}';\n" + js
     css = read(d / "organ.css") if (d / "organ.css").exists() else ""
     html = read(KIT / "shell.html")
     fill = {

@@ -1,0 +1,40 @@
+<!-- Skeletal Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+skeletal
+<!--@TITLE-->
+Skeletal Atlas — Interactive 3D Human Skeleton
+<!--@NAME-->
+Skeletal Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human skeleton
+<!--@ICON-->
+<circle cx="12" cy="4.6" r="2.6"/><path d="M12 7.2v9.3"/><path d="M8.2 9.6h7.6M8.6 11.8h6.8M9.2 14h5.6" opacity=".75"/><path d="M12 16.5 9 21M12 16.5l3 4.5"/><path d="M8.2 9.6 6 15.5M15.8 9.6 18 15.5" opacity=".8"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the bones and joints — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows a bone-density result, pain and a key measurement, and which jobs of the skeleton are affected.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Whole skeleton"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5a2.3 2.3 0 1 0-1.6 4L13.5 15.6a2.3 2.3 0 1 0 4 1.6 2.3 2.3 0 1 0 1.9-3.6l-7.1-7.1A2.3 2.3 0 1 0 8 4.5Z"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="open" title="Opened — lift off the skull cap and slice the long bones to see inside"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5a2.3 2.3 0 1 0-1.6 4L13.5 15.6a2.3 2.3 0 1 0 4 1.6 2.3 2.3 0 1 0 1.9-3.6l-7.1-7.1A2.3 2.3 0 1 0 8 4.5Z"/><path d="M8.5 8.5l7 7" opacity=".55"/></svg><span class="t t2">Opened</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Bone colours</h4>
+  <div class="task-chips" id="colorChips">
+    <button data-c="natural">Natural</button><button data-c="coded">Colour-coded</button>
+  </div>
+  <h4>Tour the skeleton · Tap a stop</h4>
+  <div class="task-chips" id="tourChips">
+    <button data-t="skull">Skull</button><button data-t="spine">Spine</button><button data-t="chest">Chest</button><button data-t="arm">Arm</button>
+    <button data-t="hand">Hand</button><button data-t="pelvis">Pelvis</button><button data-t="leg">Leg</button><button data-t="foot">Foot</button>
+  </div>
+  <p class="trip-note" id="tourNote">The adult skeleton has 206 bones. Tap a stop to fly there, or choose <b>Colour-coded</b> to tell neighbouring bones apart.</p>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human skeleton for educators, students, clinical trainers and curious learners. Explore the major bones from the skull to the toes, look inside a bone, and compare healthy and diseased bones and joints side by side.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom · <b>Move</b> (or right-drag) to slide the view</span></div>
+      <div><i>🎯</i><span><b>Tap any bone</b> or label to learn about it. Labels for small bones appear as you zoom in</span></div>
+      <div><i>✂️</i><span><b>Opened</b> lifts off the top of the skull and slices the thigh, upper-arm and shin bones, so you can see the skull floor, compact and spongy bone, and marrow</span></div>
+      <div><i>🎨</i><span>Open <b>Layers</b> to hide parts of the skeleton, switch on <b>colour-coded</b> bones, or take a <b>tour</b></span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b></span></div>
+      <div><i>📊</i><span>See a <b>bone-density score</b>, pain and a key measurement, and which <b>jobs of the skeleton</b> are affected</span></div>
+    </div>
+    <p class="disclaimer">3D bone models: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC Attribution 4.0 International</a> (simplified and shaded for this atlas).</p>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care after a fall with hip pain or inability to stand, for a bone that looks deformed, or for bone pain that wakes you at night. Bone shapes come from a real adult skeleton; the small bones of the wrist, hand and foot are grouped, the coccyx and the joint cartilage are simplified, and colour-coded colours are for teaching. Test values are typical examples, not reference ranges for diagnosis.</p>
+<!--@EXTRA_HTML-->
