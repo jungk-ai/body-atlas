@@ -4,7 +4,8 @@ import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometr
 /* =====================================================================
    Urinary Atlas — organ module for the Atlas kit (see atlas-kit/README.md)
    Model space: x → patient's left (viewer's right), y → up, z → anterior.
-   About 1 unit ≈ 16 cm; the groin is near y = 0, the lower ribs near y = 2.6.
+   6.6 units per metre; the kidneys are centred near y = 2.03. The organs, vessels and bones
+   are BodyParts3D models baked into organ.data (see tools/README.md).
    ===================================================================== */
 const CONFIG = {
   id: 'urinary', heroView: 'hero', introCut: 'none', resetCut: 'none', quizCut: 'none',
@@ -420,76 +421,95 @@ function noise3(x, y, z) { return Math.sin(x * 11.3 + 1.7) * Math.sin(y * 9.1 + 
 
 
 /* =====================================================================
+   Real anatomy. Kidneys, adrenal glands, bladder shape, prostate, great
+   vessels and bones are BodyParts3D models (© The Database Center for
+   Life Science, licensed under CC Attribution 4.0 International),
+   simplified and moved into model space by tools/bake.js and stored in
+   ORGAN_DATA. The header also carries centre lines of the ureters,
+   urethra and vessels, which the tubes and particle paths follow.
+   ===================================================================== */
+const BONE = {};
+const LMK = await (async () => {
+  const bin = Uint8Array.from(atob(ORGAN_DATA), c => c.charCodeAt(0));
+  let buf;
+  try { buf = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
+  catch (e) { $('#ldMsg').textContent = 'Sorry — this browser is too old to unpack the 3D model. Please update it.'; throw e; }
+  const hl = new DataView(buf).getUint32(0, true);
+  const H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+  let off = 4 + hl;
+  const take = (n, T) => { const a = new T(buf.slice(off, off + n * T.BYTES_PER_ELEMENT)); off += n * T.BYTES_PER_ELEMENT; return a; };
+  for (const m of H.meshes) {
+    const qp = take(m.nv * 3, Uint16Array), qi = take(m.ni, Uint16Array); take(m.nv, Uint8Array);
+    const pos = new Float32Array(m.nv * 3), idx = new Uint32Array(m.ni);
+    for (let k = 0; k < 3; k++) { let v = 0; const s = (m.hi[k] - m.lo[k]) / 65535; for (let i = 0; i < m.nv; i++) { v = (v + qp[k * m.nv + i]) & 0xffff; pos[3 * i + k] = m.lo[k] + v * s; } }
+    { let v = 0; for (let i = 0; i < m.ni; i++) { v = (v + qi[i]) & 0xffff; idx[i] = v; } }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    BONE[m.id] = { g, m };
+  }
+  return H.lm;
+})();
+const LINE = id => LMK.lines[id].map(p => V3(p[0], p[1], p[2]));
+const meanOf = g => { const P = g.attributes.position, c = V3(0, 0, 0); for (let i = 0; i < P.count; i++) c.add(V3().fromBufferAttribute(P, i)); return c.divideScalar(P.count); };
+function support(g, d, keep) {
+  const P = g.attributes.position, v = V3(), dn = d.clone().normalize(); let best = null, bd = -Infinity;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); if (keep && !keep(v)) continue; const s = v.dot(dn); if (s > bd) { bd = s; best = v.clone(); } }
+  return best || V3(0, 0, 0);
+}
+
+
+/* =====================================================================
    Body outline and skeleton
    ===================================================================== */
 const BODY_PROFILE = [[0, 0.0], [0.45, 0.02], [0.82, 0.15], [1.02, 0.45], [1.05, 0.8], [1.0, 1.3], [0.9, 1.8], [0.94, 2.3], [1.02, 2.75], [1.04, 3.05]];
 const bodyGeo = new THREE.LatheGeometry(BODY_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 72);
-{ const p = bodyGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * 0.66 - 0.03); bodyGeo.computeVertexNormals(); }
+{ const p = bodyGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * 0.8 - 0.05); bodyGeo.computeVertexNormals(); }
 const bodyMat = shellMat('#9fb4d8', 0.015, 0.2);
 const bodyShell = new THREE.Mesh(bodyGeo, bodyMat); bodyShell.renderOrder = 20; uro.add(bodyShell); addLayer('body', bodyShell);
 
-const boneMat = mat({ color: '#efe4d2', roughness: 0.55, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+const boneMat = mat({ color: '#efe4d2', roughness: 0.55, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
 const bones = [];
 const bone = (geo, setup) => { const m = new THREE.Mesh(geo, boneMat); m.renderOrder = 9; if (setup) setup(m); uro.add(m); addPart('skeleton', m, 'body'); bones.push(m); return m; };
-/* Spine: T9 – L5 (vertebral bodies, spinous and transverse processes) */
-const VERT_Y = { T9: 3.02, T10: 2.82, T11: 2.62, T12: 2.42, L1: 2.22, L2: 2.02, L3: 1.82, L4: 1.62, L5: 1.42 };
-for (const [k, y] of Object.entries(VERT_Y)) {
-  const lum = k[0] === 'L';
-  bone(new THREE.CylinderGeometry(lum ? 0.15 : 0.135, lum ? 0.155 : 0.14, 0.15, 24), m => m.position.set(0, y, -0.43));
-  bone(new THREE.BoxGeometry(0.045, 0.09, 0.15), m => { m.position.set(0, y - 0.03, -0.61); m.rotation.x = -0.35; });
-  bone(new THREE.BoxGeometry(lum ? 0.46 : 0.34, 0.035, 0.05), m => m.position.set(0, y + 0.01, -0.54));
-}
-/* Sacrum and coccyx: a curved, tapering plate */
-{
-  const g = new THREE.PlaneGeometry(1, 1, 10, 16), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i), v = 0.5 - p.getY(i);
-    p.setXYZ(i, u * 2 * lerp(0.25, 0.04, Math.pow(v, 0.9)), lerp(1.32, 0.62, v), -0.42 - 0.16 * Math.sin(v * 2.2) + 0.12 * v * v);
-  }
-  g.computeVertexNormals(); bone(g);
-}
-/* Floating ribs (11, 12) and the lower ribs (9, 10) curving round from the back */
-for (const [y, R, th1, drop] of [[3.02, 1.0, 2.35, 0.42], [2.82, 0.97, 2.2, 0.38], [2.62, 0.84, 1.75, 0.3], [2.42, 0.64, 1.25, 0.22]]) {
-  for (const s of [-1, 1]) {
-    const pt = th => V3(s * (0.12 + R * Math.sin(th)), y - drop * Math.pow(th / th1, 1.4), -0.62 * Math.cos(th) - 0.03);
-    bone(tube(curve([0.05, 0.4, 0.8, 1.2, 1.6, 2.0, th1].filter(t => t <= th1).map(pt)), t => 0.022 * (1 - 0.35 * smooth(0.6, 1, t)), 40, 8));
-  }
-}
-/* Hip bones: iliac wings, sockets, pubic rami and the pubic symphysis */
-for (const s of [-1, 1]) {
-  const g = new THREE.PlaneGeometry(1, 1, 24, 12), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, ph = lerp(2.8, 0.55, u), R = lerp(0.3, 0.74, v);
-    const y = lerp(0.62, 1.58 - 0.7 * (u - 0.45) * (u - 0.45), v);
-    p.setXYZ(i, s * (0.12 + R * Math.sin(ph)), y, R * Math.cos(ph) - 0.05);
-  }
-  g.computeVertexNormals(); bone(g);
-  bone(new THREE.TorusGeometry(0.09, 0.028, 10, 32), m => { m.position.set(s * 0.56, 0.5, 0.06); m.rotation.y = Math.PI / 2; });
-  bone(tube(closedCurve([[s * 0.52, 0.5, 0.18], [s * 0.3, 0.47, 0.36], [s * 0.07, 0.45, 0.42], [s * 0.07, 0.33, 0.42], [s * 0.2, 0.22, 0.3], [s * 0.36, 0.18, 0.12], [s * 0.48, 0.3, 0.02], [s * 0.53, 0.42, 0.08]]), 0.03, 80, 10));
-}
-bone(new THREE.BoxGeometry(0.06, 0.14, 0.06), m => m.position.set(0, 0.39, 0.43));
+/* Spine T9 – L5, ribs 9 – 12, sacrum and both hip bones */
+for (const id in BONE) if (BONE[id].m.layer === 'body') bone(BONE[id].g);
 
 
 /* =====================================================================
-   Kidneys: each built in its own frame (x → lateral, y → up, z → front) and
-   then tilted (upper pole toward the spine) and turned (hilum facing forward-in)
+   Kidneys. The real kidney surface sits in a frame fitted to it (x → lateral,
+   y → along the long axis, z → front; the hilum faces −x). The interior —
+   pyramids, calyces, pelvis, vessels — is built in that frame and scaled to
+   the kidney, so it fits inside the real shape.
    ===================================================================== */
-const KID = {
-  L: { c: V3(0.46, 2.08, -0.33), rz: 0.2, ry: 0.45, mirror: 1 },
-  R: { c: V3(-0.46, 1.98, -0.33), rz: -0.2, ry: -0.45, mirror: -1 },
-};
-const KW = 0.17, KH = 0.32, KD = 0.11; // half width, height and depth
-function kidneyShellGeo() {
-  const g = new THREE.SphereGeometry(1, 80, 60), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) {
-    let x = P.getX(i); const y = P.getY(i), z = P.getZ(i);
-    const med = Math.max(0, -x);
-    x += 0.62 * Math.exp(-(y * y) / 0.11) * med * med * Math.exp(-(z * z) / 0.5); // the hilum notch
-    x -= 0.12 * y * y;                                                             // bean curve
-    P.setXYZ(i, x * KW, y * KH, z * KD * (1 - 0.15 * y * y));
-  }
-  const s = smoothGeo(g), Q = s.attributes.position, bump = new Float32Array(Q.count);
-  for (let i = 0; i < Q.count; i++) bump[i] = 0.016 * Math.max(0, noise3(Q.getX(i) * 3, Q.getY(i) * 3, Q.getZ(i) * 3));
+const KW = 0.17, KH = 0.32, KD = 0.11; // interior design half width, height and depth (frame units)
+const KID = {};
+for (const side of ['L', 'R']) {
+  const g = BONE['kid' + side].g, P = g.attributes.position, c = meanOf(g), mirror = side === 'L' ? 1 : -1;
+  // long axis: principal direction of the surface points
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = V3();
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).sub(c); const a = v.toArray(); for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) C[r][q] += a[r] * a[q]; }
+  let up = V3(0, 1, 0);
+  for (let it = 0; it < 40; it++) up = V3(C[0][0] * up.x + C[0][1] * up.y + C[0][2] * up.z, C[1][0] * up.x + C[1][1] * up.y + C[1][2] * up.z, C[2][0] * up.x + C[2][1] * up.y + C[2][2] * up.z).normalize();
+  if (up.y < 0) up.negate();
+  // the hilum: where the renal artery and vein reach the kidney
+  const hil = LINE('ra' + side).at(-1).add(LINE('rv' + side).at(-1)).multiplyScalar(0.5);
+  const med = hil.clone().sub(c); med.addScaledVector(up, -med.dot(up)).normalize();
+  const c1 = med.clone().multiplyScalar(-mirror), front = V3().crossVectors(c1, up).normalize();
+  c1.crossVectors(up, front).normalize();
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(c1, up, front));
+  // half extents in that frame, re-centred on the middle of the kidney
+  const lo = V3(1e9, 1e9, 1e9), hi = V3(-1e9, -1e9, -1e9), qi = q.clone().invert();
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).sub(c).applyQuaternion(qi); lo.min(v); hi.max(v); }
+  const ctr = lo.clone().add(hi).multiplyScalar(0.5), cc = c.clone().add(ctr.clone().applyQuaternion(q)), half = hi.clone().sub(lo).multiplyScalar(0.5);
+  KID[side] = { c: cc, q, mirror, sc: V3(mirror * half.x / KW, half.y / KH, half.z / KD).multiplyScalar(0.9) };   // the interior fills 90% of the real kidney
+}
+/* surface in frame units */
+function kidneyShellGeo(side) {
+  const K = KID[side], src = BONE['kid' + side].g, s = src.clone(), P = s.attributes.position, qi = K.q.clone().invert(), v = V3();
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).sub(K.c).applyQuaternion(qi).divide(K.sc); P.setXYZ(i, v.x, v.y, v.z); }
+  if (K.mirror < 0) { const ix = s.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } }
+  s.deleteAttribute('normal'); s.computeVertexNormals();
+  const bump = new Float32Array(P.count);
+  for (let i = 0; i < P.count; i++) bump[i] = 0.016 * Math.max(0, noise3(P.getX(i) * 3, P.getY(i) * 3, P.getZ(i) * 3));
   s.setAttribute('aBump', new THREE.BufferAttribute(bump, 1));
   return s;
 }
@@ -514,23 +534,14 @@ function pyramidGeo(P) {
   g.setAttribute('aT', new THREE.BufferAttribute(at, 1));
   return smoothGeo(g);
 }
-/* Right adrenal gland: a smooth, rounded pyramid whose hollow base caps the upper pole */
-function adrenalRGeo() {
-  const g = new THREE.SphereGeometry(1, 40, 30), Q = g.attributes.position;
-  for (let i = 0; i < Q.count; i++) {
-    const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i), h = (y + 1) / 2;
-    Q.setXYZ(i, x * lerp(1, 0.38, Math.pow(h, 1.3)) - 0.12 * h * h, y + 0.7 * (1 - x * x) * Math.max(0, -y), z * lerp(1, 0.62, h));
-  }
-  return smoothGeo(g);
-}
 const PELVIS_C = V3(-0.04, 0, -0.01), MAJ = { U: V3(0.0, 0.105, -0.01), D: V3(0.0, -0.105, -0.01) };
 const HILUM_A = V3(-0.06, 0.02, 0.0), HILUM_V = V3(-0.06, -0.01, -0.012);
 
-const kidMat = { L: tissueMat('#a2423a', { cut: '#bd6050', extra: { roughness: 0.36, clearcoat: 0.5 } }), R: tissueMat('#a2423a', { cut: '#bd6050', extra: { roughness: 0.36, clearcoat: 0.5 } }) };
+const kidMat = { L: tissueMat('#9c3b34', { cut: '#bd6050', extra: { roughness: 0.34, clearcoat: 0.55 } }), R: tissueMat('#9c3b34', { cut: '#bd6050', extra: { roughness: 0.34, clearcoat: 0.55 } }) };
 const medMat = tissueMat('#7f2a35', { cut: '#8f3443' });
 const calMat = tissueMat('#ead8bf', { inner: '#ecd27a' });
 const fatMat = tissueMat('#f0d48a', { cut: '#f1d995', extra: { roughness: 0.55 } });
-const adrMat = tissueMat('#e3a63c', { cut: '#cf9235' });
+const adrMat = tissueMat('#e0a23a', { cut: '#cf9235', extra: { roughness: 0.5 } });
 const raMat = tissueMat('#e0505f', { cut: '#c03848', extra: { roughness: 0.35 } });
 const rvMat = tissueMat('#4f6fd8', { cut: '#3b58b8', extra: { roughness: 0.35 } });
 const cystMat = sliceable(mat({ color: '#efe2a8', roughness: 0.15, clearcoat: 1, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
@@ -539,9 +550,9 @@ const pusMat = tissueMat('#f4e7b0', { cut: '#eedc98' });
 const kidneys = {};
 for (const side of ['L', 'R']) {
   const K = KID[side], g = new THREE.Group(), core = new THREE.Group(), collect = new THREE.Group();
-  g.position.copy(K.c); g.rotation.set(0, K.ry, K.rz); g.scale.x = K.mirror;
+  g.position.copy(K.c); g.quaternion.copy(K.q); g.scale.copy(K.sc);
   uro.add(g); g.add(core); core.add(collect);
-  const shell = new THREE.Mesh(kidneyShellGeo(), kidMat[side]); core.add(shell);
+  const shell = new THREE.Mesh(kidneyShellGeo(side), kidMat[side]); core.add(shell);
   addPart(side === 'L' ? 'leftKidney' : 'rightKidney', shell, 'kidneys');
   shell.userData.partAt = (lp, h) => (OPEN.value > 0.5 && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(_q.subVectors(h.point, camera.position)) > 0) ? 'cortex' : (side === 'L' ? 'leftKidney' : 'rightKidney');
   // renal pyramids: striped wedges whose rounded tips (papillae) point into the sinus
@@ -571,11 +582,12 @@ for (const side of ['L', 'R']) {
   }
   const ia = new THREE.Mesh(mergeGeometries(ag), raMat), iv = new THREE.Mesh(mergeGeometries(vg), rvMat);
   core.add(ia, iv); addPart('renalArtery', ia, 'vessels'); addPart('renalVein', iv, 'vessels');
-  // adrenal gland on the upper pole (outside the core, so it does not swell with the kidney)
-  const adr = new THREE.Mesh(withT(side === 'R'
-    ? adrenalRGeo()
-    : tube(curve([[-0.01, 0.0, 0], [-0.06, -0.03, 0.005], [-0.1, -0.11, 0.012], [-0.11, -0.2, 0.016]]), t => 0.008 + 0.024 * Math.sin(Math.PI * Math.min(1, t * 1.1)), 24, 12)), adrMat);
-  if (side === 'R') { adr.scale.set(0.075, 0.07, 0.036); adr.rotation.z = 0.12; }
+  // adrenal gland on the upper pole (in the kidney frame, outside the core, so it does not swell with the kidney)
+  const ag2 = BONE['adr' + side].g.clone(), AP = ag2.attributes.position, qi = K.q.clone().invert();
+  for (let i = 0; i < AP.count; i++) { const p = V3().fromBufferAttribute(AP, i).sub(K.c).applyQuaternion(qi).divide(K.sc); AP.setXYZ(i, p.x, p.y, p.z); }
+  if (K.mirror < 0) { const ix = ag2.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } }
+  ag2.computeVertexNormals();
+  const adr = new THREE.Mesh(withT(ag2), adrMat);
   g.add(adr); addPart('adrenal', adr, 'kidneys');
   // polycystic kidney disease: cysts on and inside the kidney
   const cysts = [];
@@ -598,62 +610,80 @@ for (const side of ['L', 'R']) {
 }
 /* model-space point of a kidney-frame point (at rest) */
 function kw(side, x, y, z) { const K = kidneys[side]; K.g.updateMatrixWorld(true); return V3(x, y, z).applyMatrix4(K.core.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(uro.matrixWorld).invert()); }
-VIEWS.kidneyOpen = (() => { const K = KID.L, n = kidneys.L.n; return { p: K.c.clone().addScaledVector(n, 1.55).add(V3(0, 0.2, 0)).toArray(), t: K.c.clone().add(V3(0, -0.02, 0.01)).toArray() }; })();
+/* is a model-space point inside a kidney (frame ellipsoid, a little enlarged)? */
+function inKidney(side, p) { const K = KID[side], v = p.clone().sub(K.c).applyQuaternion(K.q.clone().invert()).divide(K.sc); return (v.x / KW) ** 2 + (v.y / KH) ** 2 + (v.z / KD) ** 2 < 1.1; }
 
 
 /* =====================================================================
-   Great vessels and renal vessels
+   Great vessels (real) and renal vessels (tubes along the real centre lines)
    ===================================================================== */
 const aoMat = tissueMat('#d64550', { cut: '#b8323e', extra: { roughness: 0.35 } });
 const ivcMat = tissueMat('#4a63c8', { cut: '#3a50a8', extra: { roughness: 0.35 } });
-const AORTA = curve([[0.04, 3.05, -0.19], [0.045, 2.5, -0.2], [0.045, 2.0, -0.205], [0.04, 1.62, -0.17]]);
-const IVC = curve([[-0.07, 1.52, -0.25], [-0.11, 1.9, -0.17], [-0.12, 2.4, -0.15], [-0.12, 3.05, -0.14]]);
-const ILIAC_A = {}, ILIAC_V = {}, INT_ILIAC = {};
-for (const [k, s] of [['L', 1], ['R', -1]]) {
-  // the right common iliac artery crosses in front of the start of the vena cava; the veins run behind the arteries
-  ILIAC_A[k] = curve([[0.04, 1.62, -0.17], [s * 0.18 + 0.04, 1.42, -0.14], [s * 0.3, 1.22, -0.12], [s * 0.4, 0.98, -0.06], [s * 0.48, 0.62, 0.12], [s * 0.53, 0.3, 0.36]]);
-  INT_ILIAC[k] = curve([[s * 0.3, 1.22, -0.12], [s * 0.33, 1.05, -0.22], [s * 0.3, 0.85, -0.3]]);
-  ILIAC_V[k] = curve([[-0.07, 1.52, -0.25], [s * 0.18 - 0.03, 1.38, -0.27], [s * 0.36, 1.12, -0.32], [s * 0.44, 0.95, -0.2], [s * 0.47, 0.62, 0.0], [s * 0.5, 0.3, 0.26]]);
+for (const id in BONE) {
+  const { m, g } = BONE[id];
+  if (m.layer !== 'vessels') continue;
+  const mesh = new THREE.Mesh(g, /^(ivc|civ|eiv)/.test(id) ? ivcMat : aoMat); uro.add(mesh); addPart('aorta', mesh, 'vessels');
 }
+const AORTA = curve(LINE('aorta')), IVC = curve(LINE('ivc'));
+const ILIAC_A = {}, ILIAC_V = {};
+for (const k of ['L', 'R']) { ILIAC_A[k] = curve([...LINE('cia' + k), ...LINE('eia' + k).slice(1)]); ILIAC_V[k] = curve([...LINE('civ' + k), ...LINE('eiv' + k).slice(1)]); }
 const vesselMesh = (crv, r, m, part, layer = 'vessels', segs = 60) => { const mesh = new THREE.Mesh(tube(crv, r, segs, 16), m); uro.add(mesh); addPart(part, mesh, layer); return mesh; };
-vesselMesh(AORTA, 0.045, aoMat, 'aorta'); vesselMesh(IVC, 0.05, ivcMat, 'aorta');
-for (const k of ['L', 'R']) { vesselMesh(ILIAC_A[k], t => lerp(0.032, 0.026, t), aoMat, 'aorta', 'vessels', 80); vesselMesh(INT_ILIAC[k], 0.02, aoMat, 'aorta'); vesselMesh(ILIAC_V[k], t => lerp(0.036, 0.03, t), ivcMat, 'aorta', 'vessels', 80); }
-/* Renal arteries leave the aorta at L1; the right one runs behind the vena cava.
-   The left renal vein crosses in front of the aorta to reach the vena cava. */
-const RA = {
-  L: curve([[0.07, 2.1, -0.215], [0.2, 2.1, -0.24], kw('L', -0.2, 0.03, 0.012), kw('L', -0.13, 0.025, 0.006), kw('L', ...HILUM_A.toArray())]),
-  R: curve([[0.0, 2.02, -0.235], [-0.12, 2.0, -0.272], [-0.24, 1.99, -0.27], kw('R', -0.2, 0.03, 0.012), kw('R', -0.13, 0.025, 0.006), kw('R', ...HILUM_A.toArray())]),
-};
-const RV = {
-  L: curve([kw('L', ...HILUM_V.toArray()), kw('L', -0.13, -0.005, 0.03), kw('L', -0.21, -0.005, 0.04), [0.2, 2.06, -0.14], [0.05, 2.05, -0.1], [-0.07, 2.04, -0.12], [-0.11, 2.035, -0.15]]),
-  R: curve([kw('R', ...HILUM_V.toArray()), kw('R', -0.13, -0.005, 0.03), kw('R', -0.21, -0.005, 0.04), [-0.17, 1.985, -0.16], [-0.12, 1.98, -0.155]]),
-};
-for (const k of ['L', 'R']) { vesselMesh(RA[k], 0.019, raMat, 'renalArtery', 'vessels', 50); vesselMesh(RV[k], 0.022, rvMat, 'renalVein', 'vessels', 50); }
+/* Renal arteries leave the aorta at L1 (the right one runs behind the vena cava); the left renal
+   vein crosses in front of the aorta. Each runs along its real course, then into the hilum. */
+const trim = (pts, f) => pts.slice(0, Math.max(2, Math.round(pts.length * f)));
+const RA = {}, RV = {};
+for (const k of ['L', 'R']) {
+  RA[k] = curve([...trim(LINE('ra' + k), 0.8), kw(k, -0.2, 0.03, 0.012), kw(k, ...HILUM_A.toArray())]);
+  RV[k] = curve([kw(k, ...HILUM_V.toArray()), kw(k, -0.21, -0.005, 0.04), ...trim(LINE('rv' + k), 0.8).reverse()]);
+  vesselMesh(RA[k], 0.022, raMat, 'renalArtery', 'vessels', 50); vesselMesh(RV[k], 0.026, rvMat, 'renalVein', 'vessels', 50);
+}
 
 
 /* =====================================================================
    Ureters, bladder, urethra, prostate and sphincters
    ===================================================================== */
-const B0 = V3(0, 0.38, 0.12), BRY_LOW = 0.11, BC = B0.clone().add(V3(0, BRY_LOW, 0));
+/* Bladder: a stretchy sac rebuilt every frame. Its shape at each direction comes from the real
+   (nearly empty) bladder; filling lifts the dome and widens the sides, the base stays put. */
+const BC = meanOf(BONE.bladder.g);
 const BL = { F: 0.35, voiding: false, t: 0 }; // bladder fill (0 empty – 1 full) and voiding state
-function bladderPoint(d, F, out, inset = 0) {
-  const w = smooth(-0.6, 0.4, d.y);
-  const rx = lerp(0.15, lerp(0.15, 0.29, F), w) - inset, rz = lerp(0.13, lerp(0.13, 0.25, F), w) - inset;
-  const ry = (d.y > 0 ? lerp(0.05, 0.31, F) : BRY_LOW) - inset;
-  return out.set(BC.x + d.x * rx, BC.y + d.y * ry, BC.z + d.z * rz);
+const RGRID = { nl: 24, nm: 48, r: null };
+{
+  const rc = new THREE.Raycaster(), probe = new THREE.Mesh(BONE.bladder.g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const r = new Float32Array((RGRID.nl + 1) * RGRID.nm);
+  for (let i = 0; i <= RGRID.nl; i++) for (let j = 0; j < RGRID.nm; j++) {
+    const th = i / RGRID.nl * Math.PI, ph = j / RGRID.nm * TAU, d = V3(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+    rc.set(BC, d); const h = rc.intersectObject(probe, false);
+    r[i * RGRID.nm + j] = h.length ? h[0].distance : 0;
+  }
+  const mean = r.reduce((a, b) => a + b, 0) / r.filter(x => x > 0).length;
+  for (let i = 0; i < r.length; i++) if (!r[i]) r[i] = mean;
+  RGRID.r = r;
 }
-const ORIF = { L: V3(0.5, -0.55, -0.67).normalize(), R: V3(-0.5, -0.55, -0.67).normalize(), U: V3(0, -1, 0.12).normalize() };
+function realR(d) {
+  const th = Math.acos(clamp(d.y, -1, 1)) / Math.PI * RGRID.nl, ph = ((Math.atan2(d.z, d.x) / TAU) % 1 + 1) % 1 * RGRID.nm;
+  const i0 = Math.min(RGRID.nl - 1, Math.floor(th)), fi = th - i0, j0 = Math.floor(ph) % RGRID.nm, j1 = (j0 + 1) % RGRID.nm, fj = ph - Math.floor(ph), R = RGRID.r, n = RGRID.nm;
+  return lerp(lerp(R[i0 * n + j0], R[i0 * n + j1], fj), lerp(R[(i0 + 1) * n + j0], R[(i0 + 1) * n + j1], fj), fi);
+}
+function bladderPoint(d, F, out, inset = 0) {
+  const w = smooth(-0.6, 0.4, d.y), R = realR(d);
+  const kx = lerp(0.82, lerp(0.82, 1.35, F), w), kz = lerp(0.82, lerp(0.82, 1.28, F), w), ky = d.y > 0 ? lerp(0.45, 2.3, F) : 0.95;
+  return out.set(BC.x + d.x * (R * kx - inset), BC.y + d.y * (R * ky - inset), BC.z + d.z * (R * kz - inset));
+}
+/* where each ureter meets the bladder, and the bladder neck (start of the urethra) */
+const UR_REAL = { L: LINE('ureterL'), R: LINE('ureterR') }, UTH_REAL = LINE('urethra');
+const ORIF = { L: UR_REAL.L.at(-1).clone().sub(BC).normalize(), R: UR_REAL.R.at(-1).clone().sub(BC).normalize(), U: UTH_REAL[0].clone().sub(BC).normalize() };
 const ORIF_P = Object.fromEntries(Object.entries(ORIF).map(([k, d]) => [k, bladderPoint(d, 0, V3(0, 0, 0))]));
 const URETER = {};
-for (const [k, s] of [['L', 1], ['R', -1]]) {
-  const top = kw(k, ...PELVIS_C.clone().add(V3(-0.03, -0.02, 0)).toArray()), upj = kw(k, -0.21, -0.115, -0.016), y0 = upj.y;
-  URETER[k] = curve([top, upj, [s * 0.27, y0 - 0.17, -0.24], [s * 0.26, 1.55, -0.17], [s * 0.28, 1.4, -0.06], [s * 0.3, 1.25, -0.02], [s * 0.31, 1.12, -0.02], [s * 0.3, 0.92, -0.1], [s * 0.31, 0.62, -0.1], [s * 0.2, 0.5, -0.06], [s * 0.14, 0.46, -0.03], ORIF_P[k].clone().add(V3(-s * 0.005, 0.004, 0.006))]);
+for (const k of ['L', 'R']) {
+  const top = kw(k, ...PELVIS_C.clone().add(V3(-0.03, -0.02, 0)).toArray()), upj = kw(k, -0.21, -0.115, -0.016);
+  // the real course below the kidney, stopping short of the bladder wall
+  const real = UR_REAL[k].filter(p => !inKidney(k, p) && p.y < upj.y - 0.04 && p.distanceTo(ORIF_P[k]) > 0.06);
+  URETER[k] = curve([top, upj, ...real, ORIF_P[k].clone().add(V3(0, 0.004, 0))]);
 }
 const ureterMat = { L: tissueMat('#ecd8a4', { inner: '#f3d77a' }), R: tissueMat('#ecd8a4', { inner: '#f3d77a' }) };
 const ureters = {};
-for (const k of ['L', 'R']) { const m = new THREE.Mesh(tube(URETER[k], t => 0.02 + 0.012 * (1 - smooth(0, 0.08, t)), 160, 14), ureterMat[k]); uro.add(m); addPart('ureters', m, 'tract'); ureters[k] = m; }
+for (const k of ['L', 'R']) { const m = new THREE.Mesh(tube(URETER[k], t => 0.018 + 0.012 * (1 - smooth(0, 0.08, t)), 200, 14), ureterMat[k]); uro.add(m); addPart('ureters', m, 'tract'); ureters[k] = m; }
 
-/* Bladder: a stretchy sac rebuilt every frame from unit directions */
 const bladMat = tissueMat('#e7a39a', { inner: '#f0aaa5', extra: { roughness: 0.45 } });
 const bladGeo = smoothGeo(new THREE.SphereGeometry(1, 64, 44));
 const BD = Float32Array.from(bladGeo.attributes.position.array);
@@ -682,19 +712,25 @@ const trigone = new THREE.Mesh(triGeo, trigMat); uro.add(trigone); addPart('blad
 const orifMat = tissueMat('#b9576a');
 const orifices = Object.keys(ORIF).map(k => { const m = new THREE.Mesh(constSide(withT(new THREE.TorusGeometry(k === 'U' ? 0.03 : 0.018, 0.006, 8, 24)), -1), orifMat); m.userData.d = ORIF[k]; uro.add(m); addPart('bladder', m, 'tract'); return m; });
 
-/* Urethra: female (short, straight) and male (through the prostate and penis) */
+/* Urethra: male (the real course, through the prostate and penis) and female (short, down and
+   forward behind the pubic symphysis) */
+const NECK = ORIF_P.U.clone().add(V3(0, 0.012, -0.002));
 const URETHRA = {
-  f: curve([ORIF_P.U.clone().add(V3(0, 0.012, -0.002)), [0, 0.31, 0.16], [0, 0.2, 0.22], [0, 0.11, 0.28], [0, 0.06, 0.33]]),
-  m: curve([ORIF_P.U.clone().add(V3(0, 0.012, -0.002)), [0, 0.33, 0.145], [0, 0.25, 0.16], [0, 0.19, 0.17], [0, 0.14, 0.19], [0, 0.1, 0.26], [0, 0.12, 0.38], [0, 0.17, 0.5], [0, 0.1, 0.61], [0, -0.04, 0.66], [0, -0.15, 0.645]]),
+  f: curve([NECK, NECK.clone().add(V3(0, -0.08, 0.03)), NECK.clone().add(V3(0, -0.17, 0.09)), NECK.clone().add(V3(0, -0.25, 0.16)), NECK.clone().add(V3(0, -0.3, 0.21))]),
+  m: curve([NECK, ...UTH_REAL.filter(p => p.distanceTo(NECK) > 0.03)]),
 };
 const urethraMat = { f: tissueMat('#f1c69a', { inner: '#f4d27e' }), m: tissueMat('#f1c69a', { inner: '#f4d27e' }) };
 const urethras = {};
-for (const k of ['f', 'm']) { const m = new THREE.Mesh(tube(URETHRA[k], 0.017, k === 'm' ? 140 : 50, 14), urethraMat[k]); uro.add(m); addPart('urethra', m, 'tract'); urethras[k] = m; }
-const PROSTATE_T = 0.2; // the prostatic urethra runs from t = 0 to about 0.2 of the male urethra
+for (const k of ['f', 'm']) { const m = new THREE.Mesh(tube(URETHRA[k], 0.017, k === 'm' ? 160 : 50, 14), urethraMat[k]); uro.add(m); addPart('urethra', m, 'tract'); urethras[k] = m; }
 const prosMat = tissueMat('#c99a7c', { cut: '#d6a98c', extra: { roughness: 0.5 } });
-const prostate = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 40, 30), 0.06, 7))), prosMat);
-prostate.position.set(0, 0.285, 0.155); prostate.scale.set(0.12, 0.085, 0.095); uro.add(prostate); addPart('prostate', prostate, 'tract');
-const penis = new THREE.Mesh(tube(curve([[0, 0.17, 0.47], [0, 0.12, 0.6], [0, -0.02, 0.66], [0, -0.16, 0.64]]), t => 0.075 * (1 - 0.1 * t), 40, 24), shellMat('#9fb4d8', 0.03, 0.22));
+const PC = meanOf(BONE.prostate.g);
+BONE.prostate.g.translate(-PC.x, -PC.y, -PC.z);
+const prostate = new THREE.Mesh(withT(BONE.prostate.g), prosMat); prostate.position.copy(PC); uro.add(prostate); addPart('prostate', prostate, 'tract');
+/* the prostatic urethra: from the bladder neck to where the male urethra leaves the prostate */
+const PROSTATE_T = (() => { BONE.prostate.g.computeBoundingBox(); const b = BONE.prostate.g.boundingBox.clone().translate(PC).expandByScalar(0.01); let t = 0.02; while (t < 0.6 && (b.containsPoint(URETHRA.m.getPointAt(t)) || t < 0.04)) t += 0.005; return t; })();
+/* penis: a glassy shell around the spongy urethra, from below the pubic arch to the tip */
+const PEN_T0 = (() => { let t = PROSTATE_T; while (t < 0.9 && URETHRA.m.getPointAt(t).z < PC.z + 0.25) t += 0.01; return t; })();
+const penis = new THREE.Mesh(tube(curve(Array.from({ length: 12 }, (_, i) => URETHRA.m.getPointAt(lerp(PEN_T0, 1, i / 11)))), t => 0.085 * (1 - 0.1 * t), 40, 24), shellMat('#9fb4d8', 0.03, 0.22));
 penis.renderOrder = 20; uro.add(penis); addLayer('body', penis);
 const sphMat = tissueMat('#d9666e', { cut: '#c4525b' });
 function ringOn(crv, t, R, r) {
@@ -702,7 +738,7 @@ function ringOn(crv, t, R, r) {
   m.position.copy(crv.getPointAt(t)); m.quaternion.setFromUnitVectors(V3(0, 0, 1), crv.getTangentAt(t)); m.userData.base = 1;
   uro.add(m); addPart('sphincters', m, 'tract'); return m;
 }
-const SPH = { internal: { f: ringOn(URETHRA.f, 0.06, 0.03, 0.011), m: ringOn(URETHRA.m, 0.02, 0.03, 0.011) }, external: { f: ringOn(URETHRA.f, 0.55, 0.032, 0.013), m: ringOn(URETHRA.m, 0.24, 0.032, 0.013) } };
+const SPH = { internal: { f: ringOn(URETHRA.f, 0.06, 0.03, 0.011), m: ringOn(URETHRA.m, 0.01, 0.03, 0.011) }, external: { f: ringOn(URETHRA.f, 0.55, 0.032, 0.013), m: ringOn(URETHRA.m, Math.min(0.5, PROSTATE_T + 0.035), 0.032, 0.013) } };
 const SEX_OBJ = { f: [urethras.f, SPH.internal.f, SPH.external.f], m: [urethras.m, SPH.internal.m, SPH.external.m, prostate, penis] };
 
 
@@ -721,7 +757,32 @@ const fronds = Array.from({ length: 11 }, (_, i) => {
 const invMat = tissueMat('#7a3a4a', { cut: '#6a2a3a', extra: { roughness: 0.7 } });
 const invasion = new THREE.Mesh(constSide(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 24, 18), 0.3, 31))), -1), invMat); invasion.visible = false; uro.add(invasion); addLayer('tract', invasion);
 const nodeMat = tissueMat('#b99ab0', { cut: '#a78aa0' });
-const nodes = [0.35, 0.55, 0.7].map((t, i) => { const m = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 16, 12), 0.15, 40 + i))), nodeMat); m.position.copy(ILIAC_A.L.getPointAt(t)).add(V3(0.04, 0.0, 0.05)); m.visible = false; uro.add(m); addLayer('vessels', m); return m; });
+const nodes = [0.45, 0.6, 0.72].map((t, i) => { const m = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 16, 12), 0.15, 40 + i))), nodeMat); m.position.copy(ILIAC_A.L.getPointAt(t)).add(V3(0.05, 0.0, 0.04)); m.visible = false; uro.add(m); addLayer('vessels', m); return m; });
+
+
+/* =====================================================================
+   Camera views fitted to the real anatomy
+   ===================================================================== */
+{
+  const KM = KID.L.c.clone().lerp(KID.R.c, 0.5), at = (t, d) => ({ p: t.clone().add(V3(...d)).toArray(), t: t.toArray() });
+  const UM = URETER.L.getPointAt(0.5).lerp(URETER.R.getPointAt(0.5), 0.5), ADR = meanOf(BONE.adrL.g);
+  Object.assign(VIEWS, {
+    kidneys: at(KM, [0.9, 0.35, 3.6]),
+    kidneyL: at(KID.L.c, [1.3, 0.4, 2.1]),
+    kidneyR: at(KID.R.c, [-1.3, 0.4, 2.1]),
+    kidneyOpen: (() => { const K = KID.L, n = kidneys.L.n; return { p: K.c.clone().addScaledVector(n, 1.65).add(V3(0, 0.2, 0)).toArray(), t: K.c.clone().add(V3(0, -0.02, 0.01)).toArray() }; })(),
+    adrenal: at(ADR, [0.8, 0.35, 1.55]),
+    back: at(KM.clone().add(V3(0, -0.08, 0)), [1.2, 0.65, -3.6]),
+    ureter: at(UM, [2.3, 0.55, 3.8]),
+    ureterL: at(URETER.L.getPointAt(0.5), [1.8, 0.5, 3.0]),
+    tract: at(V3(0, (KM.y + BC.y) / 2, KM.z), [1.75, 0.6, 4.85]),
+    bladder: at(BC, [1.15, 0.45, 1.98]),
+    bladderOpen: at(BC, [0.35, 0.3, 1.77]),
+    urethra: at(URETHRA.f.getPointAt(0.5), [1.75, 0.29, 0.96]),
+    prostate: at(PC, [0.75, 0.05, 1.75]),
+    vessels: at(V3(0, RA.L.getPointAt(0).y - 0.1, AORTA.getPointAt(0.4).z), [0.9, 0.4, 3.1]),
+  });
+}
 
 
 /* =====================================================================
@@ -812,16 +873,16 @@ const LABEL_DEFS = [
   { k: 'calyces', p: kw('L', -0.12, -0.06, -0.02).toArray(), layer: 'kidneys', open: true },
   { minor: true, k: 'adrenal', p: kw('L', -0.02, 0.36, 0.02).toArray(), layer: 'kidneys' },
   { k: 'ureters', p: URETER.L.getPointAt(0.42).toArray(), layer: 'tract' },
-  { k: 'bladder', p: [0.17, 0.52, 0.16], layer: 'tract' },
+  { k: 'bladder', p: bladderPoint(V3(0.7, 0.25, 0.65).normalize(), 0.45, V3()).toArray(), layer: 'tract' },
   { minor: true, k: 'sphincters', p: URETHRA.f.getPointAt(0.55).toArray(), layer: 'tract', left: true, sex: 'f' },
   { minor: true, k: 'sphincters', p: URETHRA.m.getPointAt(0.24).toArray(), layer: 'tract', left: true, sex: 'm' },
   { k: 'urethra', p: URETHRA.f.getPointAt(0.85).toArray(), layer: 'tract', sex: 'f' },
   { k: 'urethra', p: URETHRA.m.getPointAt(0.72).toArray(), layer: 'tract', sex: 'm' },
-  { k: 'prostate', p: [0.11, 0.29, 0.17], layer: 'tract', left: false, sex: 'm' },
+  { k: 'prostate', p: PC.clone().add(V3(0.1, 0, 0.03)).toArray(), layer: 'tract', left: false, sex: 'm' },
   { minor: true, k: 'renalArtery', p: RA.L.getPointAt(0.3).toArray(), layer: 'vessels' },
   { minor: true, k: 'renalVein', p: RV.R.getPointAt(0.6).toArray(), layer: 'vessels', left: true },
   { k: 'aorta', p: AORTA.getPointAt(0.25).toArray(), layer: 'vessels', left: true },
-  { minor: true, k: 'skeleton', p: [-0.7, 1.35, -0.05], layer: 'body', left: true },
+  { minor: true, k: 'skeleton', p: support(BONE.hipR.g, V3(-1, 0.5, 0)).toArray(), layer: 'body', left: true },
   { k: 'glomerulus', p: G.clone().add(V3(-0.05, 0.1, 0.06)).toArray(), layer: 'zoom', left: true },
   { k: 'tubules', p: LOOP.getPointAt(0.3).toArray(), layer: 'zoom', left: true },
   { k: 'collectingDuct', p: CD.getPointAt(0.55).toArray(), layer: 'zoom' },
@@ -864,8 +925,7 @@ function updateStructures(time, S) {
     const sc = (1 - 0.3 * smooth(0.1, 1, S.ck)) * (1 + 0.55 * smooth(0.15, 1, S.pk)) * (1 + 0.07 * hydro[side]) * (side === 'R' ? 1 + 0.1 * pyelo : 1);
     K.core.scale.setScalar(sc);
     K.collect.scale.setScalar(1 + 0.75 * hydro[side]);
-    K.adr.position.set(-0.02, KH * sc + (side === 'R' ? 0.022 : 0.03), 0);
-    if (side === 'L') K.adr.position.y -= 0.02;
+    K.adr.position.set(0, KH * (sc - 1), 0);
     const m = kidMat[side], ck = smooth(0.1, 1, S.ck);
     m.color.copy(HEALTHY).lerp(PALE, 0.8 * ck); m.userData.U.uCutC.value.copy(CUT_H).lerp(CUT_P, 0.85 * ck);
     setU([m], { uScar: 1.1 * ck, uInfA: -1, uInfB: 2, uInfAmt: side === 'R' ? 0.8 * pyelo : 0, uSwell: 0 });
@@ -898,7 +958,7 @@ function updateStructures(time, S) {
   trigMat.color.set('#f4c2b8').lerp(new THREE.Color('#e86060'), 0.5 * smooth(0, 0.4, S.ut));
   // enlarged prostate narrows the male urethra
   const pb = smooth(0, 1, S.bp);
-  prostate.scale.set(0.12, 0.085, 0.095).multiplyScalar(1 + 0.8 * pb); prostate.position.set(0, 0.285 + 0.035 * pb, 0.155);
+  prostate.scale.setScalar(1 + 0.8 * pb); prostate.position.copy(PC).add(_q.set(0, 0.03 * pb, 0));
   setU([urethraMat.m], { uNarrow: 0.6 * pb, uNarA: 0.0, uNarB: PROSTATE_T });
   // sphincters open while the bladder empties
   const open = BL.voiding ? smooth(0, 0.4, BL.t) : 0;

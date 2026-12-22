@@ -148,7 +148,7 @@ const PARTS = {
     facts: [['≈ 75%', 'Of quiet breathing'], ['1–2 cm', 'Movement at rest'], ['Up to 10 cm', 'In a deep breath'], ['Phrenic', 'Its nerve']],
     view: 'base', cut: null },
   ribs: { name: 'Rib Cage & Intercostals', group: 'Breathing muscles', c: '#efe4d2', tag: 'Protects the lungs and helps them expand',
-    about: `Twelve pairs of ribs joined to the spine at the back and, by flexible cartilage, to the breastbone at the front. The <b>intercostal muscles</b> run between them. The model shows the upper ten pairs.`,
+    about: `Twelve pairs of ribs joined to the spine at the back and, by flexible cartilage, to the breastbone at the front. The <b>intercostal muscles</b> run between them.`,
     fn: `The external intercostals lift the ribs up and out like a bucket handle, widening the chest as you breathe in. In hard breathing, neck and belly muscles help too.`,
     clin: `Broken ribs make breathing painful and shallow, which can lead to pneumonia. People struggling to breathe use extra neck muscles and pull in between the ribs.`,
     facts: [['12 pairs', 'Of ribs'], ['Bucket handle', 'Movement'], ['Sternum', 'Breastbone'], ['Intercostals', 'Muscles between ribs']],
@@ -366,7 +366,6 @@ function tubeGeo(F, i0, i1, rFn, radial = 24, tAttr = null) {
   }
   return g;
 }
-const capR = (t, len) => Math.sqrt(Math.max(0, 1 - (1 - Math.min(t / len, 1)) ** 2));
 const tube = (crv, rFn, segs = 60, radial = 16, tAttr = null) => tubeGeo(tubeFrames(crv, segs), 0, segs, typeof rFn === 'number' ? () => rFn : rFn, radial, tAttr);
 function fillAttr(geo, name, val) { if (!geo.attributes[name]) geo.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(val), 1)); return geo; }
 const withT = (geo, t = 0.5) => fillAttr(geo, 'aT', t);
@@ -381,6 +380,8 @@ function setSideFromBox(mesh) {
   for (let i = 0; i < P.count; i++) zs[i] = (zs[i] - c) / h;
   g.setAttribute('aSide', new THREE.BufferAttribute(zs, 1));
 }
+/* aSide for hollow tubes from real data: the half whose surface faces the viewer is lifted off */
+function setSideFromNormal(g) { const N = g.attributes.normal, s = new Float32Array(N.count); for (let i = 0; i < N.count; i++) s[i] = N.getZ(i); g.setAttribute('aSide', new THREE.BufferAttribute(s, 1)); return g; }
 function smoothGeo(geo) { geo.deleteAttribute('uv'); geo.deleteAttribute('normal'); const g = mergeVertices(geo, 1e-5); g.computeVertexNormals(); return g; }
 
 /* Tissue material: wet tissue, lining color on the inside (back faces), a flat cut face for
@@ -439,6 +440,51 @@ function shellMat(color, a0, a1, tint = '0.5, 0.65, 1.0') {
 
 
 /* =====================================================================
+   Real anatomy. The airways, larynx, lung vessels, heart, great vessels,
+   diaphragm and rib cage are BodyParts3D models (© The Database Center
+   for Life Science, CC BY 4.0), simplified; the lungs are grown from the
+   real bronchial tree inside the real rib cage (see tools/README.md).
+   All stored gzipped in ORGAN_DATA, already in model space.
+   ===================================================================== */
+const MESH = {};
+const LMK = await (async () => {
+  const bin = Uint8Array.from(atob(ORGAN_DATA), c => c.charCodeAt(0));
+  let buf;
+  try { buf = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
+  catch (e) { $('#ldMsg').textContent = 'Sorry — this browser is too old to unpack the 3D model. Please update it.'; throw e; }
+  const hl = new DataView(buf).getUint32(0, true);
+  const H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+  let off = 4 + hl;
+  const take = (n, T) => { const a = new T(buf.slice(off, off + n * T.BYTES_PER_ELEMENT)); off += n * T.BYTES_PER_ELEMENT; return a; };
+  for (const m of H.meshes) {
+    const qp = take(m.nv * 3, Uint16Array), qi = take(m.ni, Uint16Array);
+    const pos = new Float32Array(m.nv * 3), idx = new Uint32Array(m.ni);
+    for (let k = 0; k < 3; k++) { let v = 0; const s = (m.hi[k] - m.lo[k]) / 65535; for (let i = 0; i < m.nv; i++) { v = (v + qp[k * m.nv + i]) & 0xffff; pos[3 * i + k] = m.lo[k] + v * s; } }
+    { let v = 0; for (let i = 0; i < m.ni; i++) { v = (v + qi[i]) & 0xffff; idx[i] = v; } }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    for (const a in m.attrs) { const u = take(m.nv, Uint8Array), [mn, mx] = m.attrs[a], f = new Float32Array(m.nv); for (let i = 0; i < m.nv; i++) f[i] = mn + (mx - mn) * u[i] / 255; g.setAttribute(a, new THREE.BufferAttribute(f, 1)); }
+    g.computeVertexNormals();
+    MESH[m.id] = { g, m };
+  }
+  return H.lm;
+})();
+const LP = a => V3(a[0], a[1], a[2]);
+/* the vertex of a geometry furthest along d, optionally only where keep(v) */
+function support(g, d, keep) {
+  const P = g.attributes.position, v = V3(), dn = d.clone().normalize(); let best = null, bd = -Infinity;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); if (keep && !keep(v)) continue; const s = v.dot(dn); if (s > bd) { bd = s; best = v.clone(); } }
+  return best || V3(0, 0, 0);
+}
+const CARINA = LP(LMK.carina);
+const LUNG_HILUM = { R: LP(LMK.hilum.R), L: LP(LMK.hilum.L) };
+const LB = { R: LMK.lungRBox, L: LMK.lungLBox };
+const LC = { R: LP(LMK.lungRC), L: LP(LMK.lungLC) };
+const pickBest = (arr, f) => arr.reduce((b, p) => f(p) > f(b) ? p : b);
+const SAMPLES = Object.fromEntries(Object.entries(LMK.samples).map(([k, a]) => [k, a.map(LP)]));
+
+
+/* =====================================================================
    Breathing state (updated every frame)
    ===================================================================== */
 const BR = { phase: 0, B: 0, inhale: true, dome: 1, drop: 0, rate: 14 };
@@ -447,63 +493,54 @@ const BR = { phase: 0, B: 0, inhale: true, dome: 1, drop: 0, rate: 14 };
 /* =====================================================================
    Body outline, diaphragm, rib cage
    ===================================================================== */
-const BODY_PROFILE = [[0, -0.5], [0.62, -0.47], [0.95, -0.3], [1.02, 0.1], [1.08, 0.7], [1.16, 1.25], [1.23, 1.6], [1.02, 1.84], [0.5, 1.97], [0.28, 2.03], [0.26, 2.2], [0.22, 2.32], [0, 2.36]];
+/* a frosted outline of the chest and neck, fitted to the rib cage */
+const RB = LMK.ribsBox, CHEST_R = Math.max(-RB[0][0], RB[1][0]) * 1.12, CHEST_TOP = LMK.sternumBox[1][1], NECK_Y = LMK.thyroidCBox[1][1];
+const BODY_PROFILE = [[0, -0.5], [0.62, -0.47], [0.95, -0.3], [1.02, 0.1], [1.04, 0.7], [1.0, 1.25], [0.94, 1.55], [0.72, 1.7], [0.36, 1.78], [0.26, 1.86], [0.24, 2.2], [0.22, 2.32], [0, 2.36]]
+  .map(([r, y]) => [r * CHEST_R, y < 1.6 ? lerp(RB[0][1] - 0.2, CHEST_TOP, (y + 0.5) / 2.1) : CHEST_TOP + (y - 1.6) * (NECK_Y + 0.3 - CHEST_TOP) / 0.76]);
 const bodyGeo = new THREE.LatheGeometry(BODY_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 72);
 {
-  const p = bodyGeo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = smooth(1.75, 2.0, y); p.setZ(i, p.getZ(i) * lerp(0.62, 1.0, k) - 0.05 * k); }
+  const p = bodyGeo.attributes.position, zc = (RB[0][2] + RB[1][2]) / 2, depth = (RB[1][2] - RB[0][2]) / 2 * 1.15 / CHEST_R;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = smooth(CHEST_TOP - 0.05, CHEST_TOP + 0.2, y); p.setZ(i, lerp(p.getZ(i) * depth + zc, p.getZ(i) * 0.95 + 0.06, k)); }
   bodyGeo.computeVertexNormals();
 }
 const bodyMat = shellMat('#9fb4d8', 0.015, 0.2);
 const bodyShell = new THREE.Mesh(bodyGeo, bodyMat); bodyShell.renderOrder = 20; resp.add(bodyShell); addLayer('body', bodyShell);
-const head = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 44), bodyMat); head.position.set(0, 2.6, 0.03); head.scale.set(0.46, 0.58, 0.54); head.renderOrder = 20; resp.add(head); addLayer('body', head);
 
-/* Diaphragm: two domes, the right one higher (the liver lies under it); flattens as you breathe in */
-const DIA_A = 1.0, DIA_B = 0.66;
+/* Diaphragm (real shape): its domes flatten and drop as you breathe in; the rim stays on the ribs */
 function diaY(x, z, dome = BR.dome, drop = BR.drop) {
-  const dR = Math.exp(-((x + 0.5) ** 2) / 0.12), dL = Math.exp(-((x - 0.5) ** 2) / 0.12), zz = Math.exp(-(z * z) / 0.3);
-  return 0.4 - drop + dome * (0.38 * dR + 0.31 * dL) * zz - 0.14 * smooth(0, -0.62, z);
+  const dR = Math.exp(-((x - LC.R.x) ** 2) / 0.08), dL = Math.exp(-((x - LC.L.x) ** 2) / 0.08), zz = Math.exp(-((z - 0.05) ** 2) / 0.25);
+  return -drop + dome * (0.2 * dR + 0.17 * dL) * zz;
 }
-const diaGeo = new THREE.RingGeometry(0.001, 1, 72, 26);
-const DIA_XZ = Float32Array.from({ length: diaGeo.attributes.position.count * 2 }, (_, j) => j % 2 ? -diaGeo.attributes.position.getY(j >> 1) * DIA_B : diaGeo.attributes.position.getX(j >> 1) * DIA_A);
+const diaDelta = (x, z, dome, drop) => diaY(x, z, dome, drop) - diaY(x, z, 1, 0);
+const DIA_TOP = LMK.diaphragmBox[1][1], DIA_RIM = DIA_TOP - 0.32;
+const diaGeo = MESH.diaphragm.g, DIA_P0 = diaGeo.attributes.position.array.slice();
 function updateDiaphragm() {
-  const p = diaGeo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = DIA_XZ[i * 2], z = DIA_XZ[i * 2 + 1]; p.setXYZ(i, x, diaY(x, z), z); }
-  p.needsUpdate = true; diaGeo.computeVertexNormals(); diaGeo.computeBoundingSphere();
+  const P = diaGeo.attributes.position.array;
+  for (let i = 0; i < P.length; i += 3) { const x = DIA_P0[i], y = DIA_P0[i + 1], z = DIA_P0[i + 2]; P[i + 1] = y + diaDelta(x, z, BR.dome, BR.drop) * smooth(DIA_RIM, DIA_TOP - 0.05, y); }
+  diaGeo.attributes.position.needsUpdate = true; diaGeo.computeVertexNormals();
 }
-updateDiaphragm();
-const diaMat = mat({ color: '#d9606e', transparent: true, opacity: 0.5, roughness: 0.5, clearcoat: 0.3, sheen: 0.4, sheenColor: new THREE.Color('#ffc0c8'), depthWrite: false, side: THREE.DoubleSide });
+const diaMat = mat({ color: '#c9505e', transparent: true, opacity: 0.55, roughness: 0.5, clearcoat: 0.3, sheen: 0.4, sheenColor: new THREE.Color('#ffc0c8'), depthWrite: false, side: THREE.DoubleSide });
 const diaphragm = new THREE.Mesh(diaGeo, diaMat); diaphragm.renderOrder = 4; resp.add(diaphragm); addPart('diaphragm', diaphragm, 'body');
 
-/* Rib cage: ten pairs of ribs, costal cartilages, sternum and spine; widens a little with each breath */
+/* Rib cage (real ribs, costal cartilages, sternum and thoracic spine); widens a little with each breath */
 const cage = new THREE.Group(); resp.add(cage);
-const boneMat = mat({ color: '#efe4d2', roughness: 0.55, transparent: true, opacity: 0.26, depthWrite: false });
-const cartMat = mat({ color: '#cfe2ea', roughness: 0.4, transparent: true, opacity: 0.2, depthWrite: false });
-for (let i = 0; i < 10; i++) {
-  const yb = 1.84 - i * 0.122, Rx = lerp(0.55, 1.02, smooth(0, 3.5, i)), Rz = lerp(0.5, 0.64, smooth(0, 3, i)), drop = lerp(0.12, 0.42, i / 9), th1 = 2.45;
-  for (const s of [-1, 1]) {
-    const pt = th => V3(s * Rx * Math.sin(th), yb - drop * Math.pow(th / th1, 1.5), -Rz * Math.cos(th) + 0.02);
-    const bone = curve([0.14, 0.45, 0.9, 1.35, 1.8, 2.15, th1].map(pt));
-    const end = pt(th1), stY = Math.max(0.98, 1.7 - i * 0.1);
-    const cart = curve([end, V3(s * lerp(Math.abs(end.x), 0.08, 0.55), lerp(end.y, stY, 0.6), 0.6), V3(s * 0.07, stY, 0.63)]);
-    const r = lerp(0.016, 0.022, smooth(0, 3, i));
-    const mb = new THREE.Mesh(tube(bone, r, 40, 8), boneMat), mc = new THREE.Mesh(tube(cart, r * 0.85, 16, 8), cartMat);
-    mb.renderOrder = mc.renderOrder = 9; cage.add(mb, mc); addPart('ribs', mb, 'body'); addPart('ribs', mc, 'body');
-  }
-}
-{
-  const st = new THREE.Mesh(withT(new THREE.CapsuleGeometry(1, 1, 6, 16)), boneMat); st.scale.set(0.06, 0.4, 0.022); st.position.set(0, 1.36, 0.635); st.renderOrder = 9; cage.add(st); addPart('ribs', st, 'body');
-  for (let i = 0; i < 16; i++) {
-    const v = new THREE.Mesh(withT(new THREE.CylinderGeometry(0.06, 0.06, 0.085, 16)), boneMat); v.position.set(0, 2.02 - i * 0.105, -0.68); v.renderOrder = 9; cage.add(v); addPart('ribs', v, 'body');
-  }
+const boneMat = mat({ color: '#efe4d2', roughness: 0.55, transparent: true, opacity: 0.3, depthWrite: false });
+const cartMat = mat({ color: '#cfe2ea', roughness: 0.4, transparent: true, opacity: 0.26, depthWrite: false });
+for (const [id, m] of [['ribs', boneMat], ['costal', cartMat], ['sternum', boneMat], ['spine', boneMat]]) {
+  const mesh = new THREE.Mesh(withT(MESH[id].g), m); mesh.renderOrder = 9; cage.add(mesh); addPart('ribs', mesh, 'body');
 }
 
 
 /* =====================================================================
-   Upper airway: nasal cavity, pharynx, epiglottis, larynx
+   Upper airway: nasal cavity and pharynx (simplified), real larynx
    ===================================================================== */
+const EPI_TOP = LMK.epiglottisBox[1][1], THY = LP(LMK.thyroidCC);
+/* the nasal cavity and pharynx are drawn as smooth passages, set on the real larynx */
+const UP = V3(0, EPI_TOP - 2.22 + 0.06, THY.z - 0.06);
+const up = (x, y, z) => V3(x, y, z).add(UP);
+const head = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 44), bodyMat); head.position.copy(up(0, 2.6, 0.03)); head.scale.set(0.46, 0.58, 0.54); head.renderOrder = 20; resp.add(head); addLayer('body', head);
 const nasalMat = tissueMat('#e07a84', { inner: '#c85a66' });
-const nasalCurve = curve([[0, 2.43, 0.6], [0, 2.47, 0.44], [0, 2.5, 0.26], [0, 2.5, 0.1]]);
+const nasalCurve = curve([up(0, 2.43, 0.6), up(0, 2.47, 0.44), up(0, 2.5, 0.26), up(0, 2.5, 0.1)]);
 const nasal = new THREE.Mesh(tube(nasalCurve, (t, a) => {
   const rx = lerp(0.035, 0.075, smooth(0, 0.3, t)), ry = lerp(0.05, 0.13, smooth(0, 0.35, t));
   return 1 / Math.sqrt((Math.cos(a) / rx) ** 2 + (Math.sin(a) / ry) ** 2);
@@ -513,107 +550,69 @@ const conchaMat = tissueMat('#d9707c', { cut: '#c25a66' });
 for (const s of [-1, 1]) for (const [y, r, z0] of [[2.4, 0.022, 0.44], [2.48, 0.018, 0.4], [2.56, 0.014, 0.34]]) {
   const c = new THREE.Mesh(withT(new THREE.CapsuleGeometry(1, 1, 6, 12)), conchaMat);
   c.rotation.x = Math.PI / 2; c.scale.set(r, (z0 - 0.12) * 0.5 / 1, r * 1.4);
-  c.position.set(s * 0.05, y, (z0 + 0.12) / 2); resp.add(c); addPart('nose', c);
+  c.position.copy(up(s * 0.05, y, (z0 + 0.12) / 2)); resp.add(c); addPart('nose', c);
 }
-const septum = new THREE.Mesh(withT(new THREE.BoxGeometry(0.006, 0.22, 0.38)), conchaMat); septum.position.set(0, 2.5, 0.32); resp.add(septum); addPart('nose', septum);
-
+const septum = new THREE.Mesh(withT(new THREE.BoxGeometry(0.006, 0.22, 0.38)), conchaMat); septum.position.copy(up(0, 2.5, 0.32)); resp.add(septum); addPart('nose', septum);
 const pharynxMat = tissueMat('#d6707a', { inner: '#b84c5a' });
-const pharynxCurve = curve([[0, 2.5, 0.12], [0, 2.49, -0.03], [0, 2.38, -0.08], [0, 2.22, -0.07], [0, 2.1, -0.02]]);
-const pharynx = new THREE.Mesh(tube(pharynxCurve, t => lerp(0.075, 0.07, t), 50, 24), pharynxMat); resp.add(pharynx); addPart('pharynx', pharynx);
-
+const LAR_TOP = V3(0, EPI_TOP - 0.02, LMK.cricoidCC[2] - 0.03);
+const pharynxCurve = curve([up(0, 2.5, 0.12), up(0, 2.49, -0.03), up(0, 2.38, -0.08), V3(0, lerp(UP.y + 2.38, LAR_TOP.y, 0.5), LAR_TOP.z - 0.06), LAR_TOP]);
+const pharynx = new THREE.Mesh(tube(pharynxCurve, t => lerp(0.062, 0.046, t), 50, 24), pharynxMat); resp.add(pharynx); addPart('pharynx', pharynx);
+/* larynx: the real thyroid, cricoid and arytenoid cartilages and epiglottis, around a lining tube */
 const cartilage = tissueMat('#e6ecef', { cut: '#cfd9de', extra: { roughness: 0.38, clearcoat: 0.5 } });
 const larynxMat = tissueMat('#de8a92', { inner: '#c8606c' });
-const larynxCurve = curve([[0, 2.12, 0.02], [0, 2.05, 0.05], [0, 1.95, 0.06], [0, 1.88, 0.06]]);
-const larynxTube = new THREE.Mesh(tube(larynxCurve, t => lerp(0.068, 0.058, t), 30, 24), larynxMat); resp.add(larynxTube); addPart('larynx', larynxTube);
-/* Thyroid cartilage: two plates meeting in front (the Adam's apple) */
-function sheetGeo(fn, nu, nv) {
-  const pos = [], idx = [];
-  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = fn(i / nu, j / nv); pos.push(p.x, p.y, p.z); }
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return withT(g);
-}
-const thyroid = new THREE.Mesh(sheetGeo((u, v) => {
-  const th = lerp(-1.9, 1.9, u), y = lerp(1.94, 2.08, v), notch = 0.012 * Math.exp(-th * th * 30) * smooth(0.6, 1, v);
-  const r = 0.08 + 0.022 * Math.exp(-th * th * 6);
-  return V3(Math.sin(th) * r, y - notch, 0.055 + Math.cos(th) * r * 0.9);
-}, 40, 10), cartilage);
-resp.add(thyroid); addPart('larynx', thyroid);
-const cricoid = new THREE.Mesh(tube(curve(Array.from({ length: 17 }, (_, i) => { const a = i / 16 * TAU; return V3(Math.sin(a) * 0.066, 1.9 + 0.025 * Math.max(0, -Math.cos(a)), 0.06 + Math.cos(a) * 0.066); })), 0.012, 64, 10), cartilage);
-resp.add(cricoid); addPart('larynx', cricoid);
-/* Vocal folds: open wide when breathing in */
+const TR = LMK.trachea.map(a => V3(a[0], a[1], a[2]));
+const larynxCurve = curve([LAR_TOP, V3(0, LMK.vocal[0][0][1] + 0.03, LMK.vocal[0][0][2] + 0.02), V3(0, LMK.cricoidCBox[0][1] + 0.02, TR[0].z + 0.01), TR[0]]);
+const larynxTube = new THREE.Mesh(tube(larynxCurve, t => lerp(0.046, LMK.trachea[0][3] + 0.002, t), 30, 24), larynxMat); resp.add(larynxTube); addPart('larynx', larynxTube);
+for (const id of ['thyroidC', 'cricoidC', 'arytenoid']) { const m = new THREE.Mesh(withT(MESH[id].g), cartilage); resp.add(m); addPart('larynx', m); }
+const epiglottis = new THREE.Mesh(withT(MESH.epiglottis.g), tissueMat('#f2d39c', { cut: '#e6c082' })); resp.add(epiglottis); addPart('epiglottis', epiglottis);
+/* Vocal folds (along the real vocal ligaments): swing open when breathing in */
 const foldMat = tissueMat('#f3e2e2', { cut: '#e6c9c9' });
-const folds = [-1, 1].map(s => {
-  const g = new THREE.Group(); g.position.set(0, 2.0, 0.115);
-  const m = new THREE.Mesh(tube(curve([[0, 0, 0], [s * 0.012, 0, -0.05], [s * 0.02, 0, -0.1]]), t => 0.012 * (1 - 0.3 * t), 20, 10), foldMat);
+const folds = LMK.vocal.map(([a, b]) => {
+  const A = LP(a), Bp = LP(b), front = A.z > Bp.z ? A : Bp, back = A.z > Bp.z ? Bp : A, s = Math.sign(front.x + back.x) || 1;
+  const g = new THREE.Group(); g.position.copy(front);
+  const m = new THREE.Mesh(tube(curve([V3(0, 0, 0), back.clone().sub(front).multiplyScalar(0.5).add(V3(s * 0.004, 0, 0)), back.clone().sub(front)]), t => 0.011 * (1 - 0.3 * t), 20, 10), foldMat);
   g.add(m); resp.add(g); addPart('larynx', m); return g;
 });
-const epiglottis = new THREE.Mesh(sheetGeo((u, v) => {
-  const w = 0.05 * Math.sin(Math.PI * lerp(0.08, 1, v)) * (u * 2 - 1), y = lerp(2.06, 2.22, v);
-  return V3(w, y, lerp(0.1, 0.05, v) - 0.018 * (1 - (u * 2 - 1) ** 2));
-}, 16, 14), tissueMat('#f2d39c', { cut: '#e6c082' }));
-resp.add(epiglottis); addPart('epiglottis', epiglottis);
 
 
 /* =====================================================================
-   Trachea and main bronchi
+   Trachea and bronchial tree (real), with cartilage rings on the trachea
    ===================================================================== */
-const CARINA = V3(0, 1.3, -0.02);
+function sliceR(y) { let best = LMK.trachea[0]; for (const s of LMK.trachea) if (Math.abs(s[1] - y) < Math.abs(best[1] - y)) best = s; return best[3]; }
 const airMat = tissueMat('#e3b2b4', { inner: '#c9707c', infl: '#ff3a3a' });
-const tracheaCurve = curve([[0, 1.88, 0.06], [0, 1.68, 0.04], [0, 1.48, 0.01], [0, 1.36, -0.01], CARINA]);
-const trachea = new THREE.Mesh(tube(tracheaCurve, 0.055, 60, 28, 0), airMat); resp.add(trachea); addPart('trachea', trachea);
+const tracheaCurve = curve([...TR, CARINA]);
+const trachea = new THREE.Mesh(setSideFromNormal(MESH.trachea.g), airMat); resp.add(trachea); addPart('trachea', trachea);
 const ringMat = tissueMat('#eef3f5', { cut: '#d6e0e4' });
-for (let i = 0; i < 15; i++) {
-  const t = 0.04 + i * 0.062, c = tracheaCurve.getPointAt(t);
-  const pts = Array.from({ length: 13 }, (_, k) => { const a = lerp(-2.5, 2.5, k / 12); return V3(c.x + Math.sin(a) * 0.059, c.y, c.z + Math.cos(a) * 0.059); });
-  const r = new THREE.Mesh(tube(curve(pts), 0.009, 30, 8, 0), ringMat); resp.add(r); addPart('trachea', r);
+for (let i = 0; i < 16; i++) {
+  const t = 0.03 + i * 0.058, c = tracheaCurve.getPointAt(t), r = sliceR(c.y) + 0.006;
+  const pts = Array.from({ length: 13 }, (_, k) => { const a = lerp(-2.4, 2.4, k / 12); return V3(c.x + Math.sin(a) * r, c.y, c.z + Math.cos(a) * r); });
+  const ring = new THREE.Mesh(tube(curve(pts), 0.009, 30, 8, 0), ringMat); resp.add(ring); addPart('trachea', ring);
 }
-const LUNG_HILUM = { R: V3(-0.21, 1.16, -0.03), L: V3(0.27, 1.13, -0.04) };
-const MAIN = {
-  R: curve([CARINA, [-0.1, 1.235, -0.025], LUNG_HILUM.R]),
-  L: curve([CARINA, [0.13, 1.25, -0.03], LUNG_HILUM.L]),
-};
+const bronchiMat = tissueMat('#e7c3c0', { inner: '#c26a76', infl: '#ff3a3a' });
+const bronchioleMat = tissueMat('#f0bfb0', { inner: '#c46672', infl: '#ff3a3a' });
+const arteryMat = tissueMat('#4f76e8', { cut: '#3b5cc0', extra: { roughness: 0.35 } });
+const veinMat = tissueMat('#e0485a', { cut: '#b8364a', extra: { roughness: 0.35 } });
+/* each lung's branches (airways and vessels) sit in a group that scales about the lung root */
+const treeGroups = { R: new THREE.Group(), L: new THREE.Group() }; resp.add(treeGroups.R, treeGroups.L);
+for (const sd of ['R', 'L']) {
+  const main = new THREE.Mesh(setSideFromNormal(MESH['bronchus' + sd].g), bronchiMat); resp.add(main); addPart('bronchi', main);
+  const lob = new THREE.Mesh(setSideFromNormal(MESH['lobar' + sd].g), bronchiMat); treeGroups[sd].add(lob); addPart('bronchi', lob);
+  const tr = new THREE.Mesh(setSideFromNormal(MESH['tree' + sd].g), bronchioleMat); treeGroups[sd].add(tr); addPart('bronchioles', tr);
+  for (const [id, m, part] of [['pa' + sd, arteryMat, 'pulmArtery'], ['pv' + sd, veinMat, 'pulmVein']]) { const v = new THREE.Mesh(setSideFromNormal(withT(MESH[id].g)), m); treeGroups[sd].add(v); addPart(part, v, 'vessels'); }
+}
+/* the branching graph of the real airways: node = one piece, from its near end P to its far end Q */
+const GRAPH = LMK.graph.map(n => ({ ...n, P: LP(n.p), Q: LP(n.q), kids: [] }));
+GRAPH.forEach(n => { if (n.parent >= 0) GRAPH[n.parent].kids.push(n); });
 
 
 /* =====================================================================
-   Lungs: spongy, translucent, breathing; lobes and fissures; disease patterns
+   Lungs: grown from the real bronchial tree; spongy, translucent and
+   breathing; lobes and fissures; disease patterns
    ===================================================================== */
-const LUNG = {
-  R: { s: -1, cx: -0.52, cz: -0.03, a: 0.42, m: 0.3, f: 0.44, b: 0.5, ya: 1.86, dent: 0.25, H: LUNG_HILUM.R, C: V3(-0.52, 1.15, -0.03) },
-  L: { s: 1, cx: 0.54, cz: -0.03, a: 0.4, m: 0.27, f: 0.42, b: 0.5, ya: 1.84, dent: 0.55, H: LUNG_HILUM.L, C: V3(0.54, 1.15, -0.03) },
-};
-const K0 = { dome: 1, drop: 0, exp: 0, sc: 1, col: 0 };
-/* A point on the lung surface for unit direction (dx, dy, dz). k: diaphragm dome/drop, rib expansion,
-   overall scale about the lung center, collapse toward the hilum */
-function lungPoint(L, dx, dy, dz, k, out) {
-  const hx0 = dx * L.s, hl = Math.hypot(hx0, dz) || 1e-6, cphi = hx0 / hl, sphi = dz / hl;
-  let F, h;
-  if (dy >= 0) { F = 0.1 + 0.9 * dy; h = Math.sqrt(Math.max(0, 1 - Math.pow(dy, 2.4))) * lerp(1, 0.55, dy); }
-  else { const q = -dy; F = 0.1 * (1 - q * q); h = Math.pow(Math.max(0, 1 - q * q), 0.3); }
-  const wx = cphi > 0 ? L.a * (1 + 0.05 * k.exp) : L.m * (1 - L.dent * Math.exp(-(((F - 0.28) / 0.22) ** 2)) * smooth(-0.3, 0.6, sphi));
-  const wz = sphi > 0 ? L.f * (1 + 0.04 * k.exp) : L.b;
-  const X = L.cx + L.s * wx * cphi * h - L.s * 0.08 * F * F, Z = L.cz + wz * sphi * h - 0.05 * F * F;
-  const yb = diaY(X, Z, k.dome, k.drop) + 0.02;
-  out.set(X, yb + (L.ya - yb) * F, Z);
-  if (k.sc !== 1) out.sub(L.C).multiplyScalar(k.sc).add(L.C);
-  if (k.col > 0) out.sub(L.H).multiplyScalar(1 - k.col).add(L.H);
-  return out;
-}
-/* Lobes: the oblique fissure runs from high at the back to low at the front; the right lung also has a horizontal fissure */
-const fissO = p => p.y - (1.05 - 1.0 * p.z);
-function lobeOf(L, p) { const g = fissO(p); return g < 0 ? 2 : (L.s < 0 && p.y < 1.22 ? 1 : 0); }
-/* Rest-shape inside test (for growing the bronchial tree) */
-function insideLung(L, p, margin = 0.12) {
-  const yb = diaY(p.x, p.z, 1, 0) + 0.02, F = (p.y - yb) / (L.ya - yb);
-  if (F < 0.05 || F > 0.96) return false;
-  const q = Math.max(0, (F - 0.1) / 0.9), h = Math.sqrt(Math.max(0, 1 - Math.pow(q, 2.4))) * lerp(1, 0.55, q);
-  const X = p.x + L.s * 0.08 * F * F, Z = p.z + 0.05 * F * F;
-  const hx = (X - L.cx) * L.s, hz = Z - L.cz, wx = hx > 0 ? L.a : L.m * (1 - 0.6 * L.dent), wz = hz > 0 ? L.f : L.b;
-  return (hx / (wx * h)) ** 2 + (hz / (wz * h)) ** 2 < (1 - margin) ** 2;
-}
-
 function lungMat(consLobe) {
   const m = mat({ color: '#ee8796', roughness: 0.62, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ffd6dc'), clearcoat: 0.18, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const U = { uCons: { value: 0 }, uConsLobe: { value: consLobe }, uFib: { value: 0 }, uIsch: { value: 0 }, uTB: { value: 0 }, uCa: { value: 0 }, uSmoke: { value: 0 }, uPale: { value: 0 }, uAlpha: { value: 1 } };
+  const U = { uCons: { value: 0 }, uConsLobe: { value: consLobe }, uFib: { value: 0 }, uIsch: { value: 0 }, uTB: { value: 0 }, uCa: { value: 0 }, uSmoke: { value: 0 }, uPale: { value: 0 }, uAlpha: { value: 1 },
+    uIschP: { value: V3() }, uCaP: { value: V3() }, uTop: { value: 1.6 }, uBase: { value: 0.6 } };
   m.userData.L = U;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, { uOpen: OPEN, uTime: TIME });
@@ -623,7 +622,8 @@ function lungMat(consLobe) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vP0; varying float vLobe; varying float vFis; varying float vSide;
-uniform float uOpen, uTime, uCons, uConsLobe, uFib, uIsch, uTB, uCa, uSmoke, uPale, uAlpha;
+uniform float uOpen, uTime, uCons, uConsLobe, uFib, uIsch, uTB, uCa, uSmoke, uPale, uAlpha, uTop, uBase;
+uniform vec3 uIschP, uCaP;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
@@ -631,24 +631,24 @@ float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   if (vSide > 1.03 - 1.03 * uOpen) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  float nz = vn(vP0 * 16.0) * 0.6 + vn(vP0 * 41.0) * 0.4;
+  float nz = vn(vP0 * 22.0) * 0.6 + vn(vP0 * 60.0) * 0.4;
   diffuseColor.rgb *= 0.86 + 0.22 * nz;
   diffuseColor.rgb *= vLobe > 1.5 ? 0.93 : (vLobe > 0.5 ? 1.05 : 1.0);
-  float fis = 1.0 - smoothstep(0.006, 0.02, vFis);
+  float fis = 1.0 - smoothstep(0.004, 0.016, vFis);
   float lAdd = 0.5 * fis;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.14, 0.2), fis * 0.75);
   float cons = uCons * (1.0 - step(0.1, abs(vLobe - uConsLobe))) * (0.75 + 0.25 * nz);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.13, 0.12), cons); lAdd += 1.1 * cons;
-  float tb = uTB * smoothstep(1.4, 1.68, vP0.y) * smoothstep(0.38, 0.62, nz);
+  float tb = uTB * smoothstep(uTop - 0.46, uTop - 0.18, vP0.y) * smoothstep(0.38, 0.62, nz);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.87, 0.7), tb); lAdd += 0.6 * tb;
-  float rr = abs(sin(vP0.x * 47.0) * sin(vP0.y * 43.0 + 1.0) * sin(vP0.z * 51.0 + 2.0));
-  float fib = uFib * (1.0 - smoothstep(0.95, 1.55, vP0.y)) * (1.0 - smoothstep(0.08, 0.26, rr));
+  float rr = abs(sin(vP0.x * 66.0) * sin(vP0.y * 60.0 + 1.0) * sin(vP0.z * 71.0 + 2.0));
+  float fib = uFib * (1.0 - smoothstep(uBase + 0.35, uBase + 0.8, vP0.y)) * (1.0 - smoothstep(0.08, 0.26, rr));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.94, 0.89), fib); lAdd += 0.55 * fib + 0.18 * uFib;
-  float isc = uIsch * (1.0 - smoothstep(0.16, 0.34, distance(vP0, vec3(-0.88, 0.92, 0.04))));
+  float isc = uIsch * (1.0 - smoothstep(0.1, 0.24, distance(vP0, uIschP)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.1, 0.25), isc); lAdd += 0.65 * isc;
-  float ca = uCa * (1.0 - step(0.5, vLobe)) * (1.0 - smoothstep(0.22, 0.55, distance(vP0, vec3(0.52, 1.38, 0.08))));
+  float ca = uCa * (1.0 - step(0.5, vLobe)) * (1.0 - smoothstep(0.15, 0.38, distance(vP0, uCaP)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.3, 0.36), ca); lAdd += 0.45 * ca;
-  float sp = uSmoke * step(0.86, h3(floor(vP0 * 38.0)));
+  float sp = uSmoke * step(0.86, h3(floor(vP0 * 54.0)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.76, 0.76), uPale * 0.5);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.11, 0.12), sp * 0.85); lAdd += 0.5 * sp;
   if (!gl_FrontFacing) diffuseColor.rgb *= 0.8 + 0.12 * nz;`)
@@ -658,232 +658,101 @@ float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   diffuseColor.a = clamp(la, 0.0, 0.96) * uAlpha;
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'lung';
+  m.customProgramCacheKey = () => 'lung2';
   return m;
 }
-const _lv = new THREE.Vector3();
-function buildLung(L, key, consLobe) {
-  const g = smoothGeo(new THREE.SphereGeometry(1, 96, 72));
-  const P = g.attributes.position, n = P.count, D = new Float32Array(n * 3);
-  const p0 = new Float32Array(n * 3), lobe = new Float32Array(n), fis = new Float32Array(n), side = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    _lv.fromBufferAttribute(P, i).normalize(); D[i * 3] = _lv.x; D[i * 3 + 1] = _lv.y; D[i * 3 + 2] = _lv.z;
-    lungPoint(L, _lv.x, _lv.y, _lv.z, K0, _lv); P.setXYZ(i, _lv.x, _lv.y, _lv.z); p0.set([_lv.x, _lv.y, _lv.z], i * 3);
-    const g1 = fissO(_lv); lobe[i] = lobeOf(L, _lv);
-    let f = Math.abs(g1) / Math.SQRT2; if (L.s < 0 && g1 > 0) f = Math.min(f, Math.abs(_lv.y - 1.22)); fis[i] = f;
-    side[i] = clamp((_lv.z - L.cz) / (_lv.z > L.cz ? L.f : L.b), -1, 1);
-  }
-  g.setAttribute('aP0', new THREE.BufferAttribute(p0, 3)); g.setAttribute('aLobe', new THREE.BufferAttribute(lobe, 1));
-  g.setAttribute('aFis', new THREE.BufferAttribute(fis, 1)); g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, lungMat(consLobe)); m.renderOrder = 6; resp.add(m); addPart(key, m, 'lungs');
-  return { L, mesh: m, g, D };
+/* A lung point at rest → where it is now. k: diaphragm dome/drop, chest expansion, overall scale
+   about the lung centre, collapse toward the hilum */
+function lungMove(sd, x0, y0, z0, k, out) {
+  const C = LC[sd], b = LB[sd], s = sd === 'R' ? -1 : 1;
+  const lateral = (x0 - C.x) * s > 0 ? 1 : 0.35, front = z0 > C.z ? 1 : 0.35;
+  const x = C.x + (x0 - C.x) * (1 + 0.06 * k.exp * lateral), z = C.z + (z0 - C.z) * (1 + 0.05 * k.exp * front);
+  const wB = clamp((b[1][1] - y0) / (b[1][1] - b[0][1]), 0, 1);
+  out.set(x, y0 + diaDelta(x, z, k.dome, k.drop) * wB, z);
+  if (k.sc !== 1) out.sub(C).multiplyScalar(k.sc).add(C);
+  if (k.col > 0) out.sub(LUNG_HILUM[sd]).multiplyScalar(1 - k.col).add(LUNG_HILUM[sd]);
+  return out;
 }
-const lungs = { R: buildLung(LUNG.R, 'rightLung', 2), L: buildLung(LUNG.L, 'leftLung', 9) };
+function buildLung(sd, key, consLobe) {
+  const g = MESH['lung' + sd].g, P = g.attributes.position, n = P.count;
+  const p0 = P.array.slice(), side = new Float32Array(n), hd = (LB[sd][1][2] - LB[sd][0][2]) / 2;
+  for (let i = 0; i < n; i++) side[i] = clamp((p0[3 * i + 2] - LC[sd].z) / hd, -1, 1);
+  g.setAttribute('aP0', new THREE.BufferAttribute(p0, 3)); g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+  const m = new THREE.Mesh(g, lungMat(consLobe)); m.renderOrder = 6; resp.add(m); addPart(key, m, 'lungs');
+  const U = m.material.userData.L; U.uTop.value = LB[sd][1][1]; U.uBase.value = LB[sd][0][1];
+  return { sd, mesh: m, g, p0 };
+}
+const lungs = { R: buildLung('R', 'rightLung', 2), L: buildLung('L', 'leftLung', 9) };
+const _lv = new THREE.Vector3();
 function updateLung(o, k) {
-  const P = o.g.attributes.position, D = o.D;
-  for (let i = 0; i < P.count; i++) { lungPoint(o.L, D[i * 3], D[i * 3 + 1], D[i * 3 + 2], k, _lv); P.setXYZ(i, _lv.x, _lv.y, _lv.z); }
-  P.needsUpdate = true; o.g.computeVertexNormals(); o.g.computeBoundingSphere();
+  const P = o.g.attributes.position.array, p0 = o.p0;
+  for (let i = 0; i < p0.length; i += 3) { lungMove(o.sd, p0[i], p0[i + 1], p0[i + 2], k, _lv); P[i] = _lv.x; P[i + 1] = _lv.y; P[i + 2] = _lv.z; }
+  o.g.attributes.position.needsUpdate = true; o.g.computeVertexNormals(); o.g.computeBoundingSphere();
 }
 /* Pleura: a thin glassy lining that stays against the chest wall */
 const pleuraMat = shellMat('#ffc6d0', 0.0, 0.2, '1.0, 0.75, 0.8');
-const pleura = ['R', 'L'].map(side => {
-  const src = lungs[side], g = new THREE.BufferGeometry();
+const pleura = ['R', 'L'].map(sd => {
+  const src = lungs[sd], g = new THREE.BufferGeometry();
   g.setAttribute('position', src.g.attributes.position.clone()); g.setIndex(src.g.index); g.computeVertexNormals();
   const m = new THREE.Mesh(g, pleuraMat); m.renderOrder = 7; resp.add(m); addPart('pleura', m, 'lungs');
-  return { L: src.L, g, D: src.D, mesh: m };
+  return { sd, g, p0: src.p0, mesh: m };
 });
 
 
 /* =====================================================================
-   Bronchial tree (grown inside each lobe), pulmonary arteries and veins
+   Particles (helper used by the heart below)
    ===================================================================== */
-const MAXG = 7;
-const LOBE_C = { R: [V3(-0.56, 1.55, -0.04), V3(-0.6, 0.98, 0.24), V3(-0.6, 0.95, -0.2)], L: [V3(0.58, 1.45, 0.02), null, V3(0.6, 0.95, -0.2)] };
-const TREE = { R: { segs: [], nodes: [], terms: [] }, L: { segs: [], nodes: [], terms: [] } };
-const _ax = new THREE.Vector3(), _d = new THREE.Vector3();
-function grow(side, parent, dir, len, r, gen, lobe) {
-  const L = LUNG[side], T = TREE[side], target = LOBE_C[side][lobe];
-  let end = null, d = dir.clone();
-  if (gen <= 3) d.lerp(_d.subVectors(target, parent.p).normalize(), gen <= 2 ? 0.25 : 0.45).normalize();
-  for (let tries = 0; tries < 8; tries++) {
-    const e = parent.p.clone().addScaledVector(d, len);
-    if (gen <= 2 || (insideLung(L, e, 0.08) && lobeOf(L, e) === lobe)) { end = e; break; }
-    len *= 0.85; d.lerp(_d.subVectors(target, parent.p).normalize(), 0.4).normalize();
-  }
-  if (!end) { parent.term = true; return; }
-  const node = { p: end, parent, gen, r: r * 0.86, side };
-  T.nodes.push(node); T.segs.push({ a: parent.p, b: end, r0: r, r1: r * 0.86, gen, pa: parent, nb: node });
-  if (gen >= MAXG) { node.term = true; T.terms.push(node); return; }
-  _ax.crossVectors(d, Math.abs(d.y) < 0.9 ? V3(0, 1, 0) : V3(1, 0, 0)).normalize().applyAxisAngle(d, rnd() * TAU);
-  for (const sgn of [1, -1]) {
-    const cd = d.clone().applyAxisAngle(_ax, sgn * (0.38 + rnd() * 0.22));
-    cd.addScaledVector(_d.subVectors(target, end).normalize(), 0.18).normalize();
-    grow(side, node, cd, len * 0.8, r * 0.74, gen + 1, lobe);
-  }
-  if (!T.terms.includes(node) && node.term) T.terms.push(node);
+function pointCloud(n, size, layer, parent = resp) {
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.PointsMaterial({ size, map: DOT, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 30; parent.add(p); if (layer) addLayer(layer, p);
+  return { p, pos, col, n, g };
 }
-{
-  const rootR = { p: LUNG_HILUM.R.clone(), gen: 0, side: 'R' }, rootL = { p: LUNG_HILUM.L.clone(), gen: 0, side: 'L' };
-  const rulStart = { p: MAIN.R.getPointAt(0.45), gen: 0, side: 'R' };
-  // right: upper lobe bronchus comes off the main bronchus; the bronchus intermedius continues down to the middle and lower lobes
-  const inter = { p: V3(-0.27, 1.0, -0.02), parent: rootR, gen: 1, r: 0.026, side: 'R' };
-  TREE.R.nodes.push(inter); TREE.R.segs.push({ a: rootR.p, b: inter.p, r0: 0.03, r1: 0.026, gen: 1, pa: rootR, nb: inter });
-  grow('R', rulStart, V3(-0.7, 0.65, -0.05).normalize(), 0.2, 0.024, 1, 0);
-  grow('R', inter, V3(-0.4, -0.3, 0.85).normalize(), 0.13, 0.018, 2, 1);
-  grow('R', inter, V3(-0.35, -0.85, -0.35).normalize(), 0.14, 0.022, 2, 2);
-  grow('L', rootL, V3(0.45, 0.8, 0.25).normalize(), 0.15, 0.023, 1, 0);
-  grow('L', rootL, V3(0.55, -0.25, 0.8).normalize(), 0.13, 0.018, 1, 0);
-  grow('L', rootL, V3(0.35, -0.85, -0.35).normalize(), 0.16, 0.024, 1, 2);
-  TREE.R.rul = rulStart;
-}
-const bronchiMat = tissueMat('#e7c3c0', { inner: '#c26a76', infl: '#ff3a3a' });
-const bronchioleMat = tissueMat('#f0bfb0', { inner: '#c46672', infl: '#ff3a3a' });
-const arteryMat = tissueMat('#4f76e8', { cut: '#3b5cc0', extra: { roughness: 0.35 } });
-const veinMat = tissueMat('#e0485a', { cut: '#b8364a', extra: { roughness: 0.35 } });
-const treeGroups = {}, ROOTV = {};
-/* Each branch is a gentle curve that leaves its parent along the parent's direction, so neighbouring
-   pieces line up; a rounded joint at every branch point closes the seam. */
-function segGeo(a, b, r0, r1, gen, radial, dirIn) {
-  const L = a.distanceTo(b), n = gen <= 2 ? 8 : 5;
-  const c = dirIn ? new THREE.QuadraticBezierCurve3(a.clone(), a.clone().addScaledVector(dirIn, L * 0.4), b.clone()) : new THREE.LineCurve3(a.clone(), b.clone());
-  return tubeGeo(tubeFrames(c, n), 0, n, t => lerp(r0, r1, t), radial, gen / MAXG);
-}
-function jointGeo(p, r, gen, radial) {
-  const g = new THREE.SphereGeometry(r, Math.max(8, radial), Math.max(6, radial * 0.6 | 0)); g.deleteAttribute('uv');
-  const N = g.attributes.normal, cnt = N.count, side = new Float32Array(cnt);
-  for (let i = 0; i < cnt; i++) side[i] = N.getZ(i);
-  g.setAttribute('aT', new THREE.Float32BufferAttribute(new Float32Array(cnt).fill(gen / MAXG), 1));
-  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
-  g.setAttribute('aR', new THREE.Float32BufferAttribute(new Float32Array(cnt).fill(r), 1));
-  g.translate(p.x, p.y, p.z); return g;
-}
-for (const side of ['R', 'L']) {
-  const grp = new THREE.Group(); resp.add(grp); treeGroups[side] = grp;
-  const big = [], small = [], art = [], vein = [];
-  big.push(tube(MAIN[side], side === 'R' ? 0.038 : 0.034, 30, 20, 0));
-  const segs = TREE[side].segs;
-  // direction each node is reached by (the main bronchus for the hilum root)
-  const inDir = new Map(), inR = new Map(), off = new Map();
-  for (const s of segs) {
-    const d = new THREE.Vector3().subVectors(s.b, s.a).normalize();
-    inDir.set(s.nb, d); inR.set(s.nb, s.r1);
-  }
-  const mainEnd = MAIN[side].getTangentAt(1).normalize();
-  const dirInto = s => inDir.get(s.pa) || (s.pa.p.distanceTo(LUNG_HILUM[side]) < 1e-4 ? mainEnd : null);
-  // artery and vein run alongside each airway; one offset per branch point keeps them continuous
-  const offFor = (node, d, r) => {
-    if (off.has(node)) return off.get(node);
-    const fw = V3(0, 0.35, 1).addScaledVector(d, -d.z - 0.35 * d.y).normalize();
-    const o = { a: fw.clone().multiplyScalar(r * 1.5 + 0.008), v: fw.clone().multiplyScalar(-(r * 1.6 + 0.01)) };
-    off.set(node, o); return o;
-  };
-  // resolve offsets parent-first (segs are stored depth-first, parents before children)
-  for (const s of segs) {
-    const d = new THREE.Vector3().subVectors(s.b, s.a).normalize();
-    offFor(s.pa, dirInto(s) || d, s.r0); offFor(s.nb, d, s.r1);
-  }
-  { const root = segs.find(s => s.pa.p.distanceTo(LUNG_HILUM[side]) < 1e-4).pa, o = off.get(root);
-    ROOTV[side] = { a: root.p.clone().add(o.a), v: root.p.clone().add(o.v), veins: [] };
-    for (const s of segs) if (s.gen <= 4) ROOTV[side].veins.push(s.nb.p.clone().add(off.get(s.nb).v));
-    ROOTV[side].veins.push(ROOTV[side].v); }
-  const joints = new Map(); // node -> {p, r, gen, vessel}
-  for (const s of segs) {
-    const radial = s.gen <= 2 ? 16 : s.gen <= 4 ? 10 : 7, din = dirInto(s);
-    (s.gen <= 2 ? big : small).push(segGeo(s.a, s.b, s.r0, s.r1, s.gen, radial, din));
-    const j = joints.get(s.pa);
-    if (!j || j.r < s.r0) joints.set(s.pa, { r: s.r0, gen: s.gen, radial, vessel: s.gen <= 5 });
-    if (s.gen <= 5) {
-      const oa = off.get(s.pa), ob = off.get(s.nb);
-      art.push(segGeo(s.a.clone().add(oa.a), s.b.clone().add(ob.a), s.r0 * 0.8, s.r1 * 0.8, s.gen, 8, din));
-      vein.push(segGeo(s.a.clone().add(oa.v), s.b.clone().add(ob.v), s.r0 * 0.75, s.r1 * 0.75, s.gen, 8, din));
-    }
-  }
-  for (const [node, j] of joints) {
-    const r = Math.max(j.r, inR.get(node) || 0);
-    (j.gen <= 2 ? big : small).push(jointGeo(node.p, r, j.gen, j.radial));
-    if (j.vessel) {
-      const o = off.get(node);
-      art.push(jointGeo(node.p.clone().add(o.a), r * 0.8, j.gen, 8));
-      vein.push(jointGeo(node.p.clone().add(o.v), r * 0.75, j.gen, 8));
-    }
-  }
-  const mk = (geos, m, part, layer) => { const mesh = new THREE.Mesh(mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)), m); grp.add(mesh); addPart(part, mesh, layer); return mesh; };
-  mk(big, bronchiMat, 'bronchi'); mk(small, bronchioleMat, 'bronchioles');
-  mk(art, arteryMat, 'pulmArtery', 'vessels'); mk(vein, veinMat, 'pulmVein', 'vessels');
-}
-/* Central vessels: pulmonary trunk and arteries, pulmonary veins to the left atrium */
-/* Everything around the heart sits in one group so a tension pneumothorax can push it sideways */
-const heartG = new THREE.Group(); resp.add(heartG);
-const PA = {
-  // the trunk leaves the RIGHT VENTRICLE to the left of the ascending aorta and splits under the arch
-  trunk: curve([[0.06, 0.86, 0.24], [0.11, 0.96, 0.25], [0.14, 1.1, 0.23], [0.1, 1.2, 0.07]]),
-  // the right branch passes behind the ascending aorta, in front of and below the right bronchus
-  R: curve([[0.1, 1.2, 0.07], [-0.06, 1.18, 0.07], ROOTV.R.a]),
-  // the left branch arches over the left bronchus
-  L: curve([[0.1, 1.2, 0.07], [0.2, 1.275, 0.02], [0.275, 1.2, 0.02], ROOTV.L.a]),
-};
-// each branch narrows at the lung root to meet the first artery inside the lung
-for (const [k, r] of [['trunk', 0.05], ['R', 0.034], ['L', 0.032]]) { const m = new THREE.Mesh(tube(PA[k], k === 'trunk' ? r : t => lerp(r, 0.024, smooth(0.55, 1, t)), 30, 16), arteryMat); heartG.add(m); addPart('pulmArtery', m, 'heart'); }
-/* Four pulmonary veins, two from each lung, all ending in the LEFT ATRIUM at the back of the heart */
-const PV = [[[-0.21, 1.1, -0.08], [0.0, 0.99, -0.05]], [[-0.22, 1.0, -0.1], [0.0, 0.94, -0.06]], [[0.27, 1.07, -0.09], [0.14, 0.99, -0.05]], [[0.27, 0.98, -0.1], [0.14, 0.965, -0.085]]]
-  .map(([a, b]) => {
-    // start where a vein inside the lung ends, so the two join without a gap
-    const pts = ROOTV[a[0] < 0 ? 'R' : 'L'].veins, A = V3(...a);
-    a = pts.reduce((m, q) => q.distanceTo(A) < m.distanceTo(A) ? q : m).toArray();
-    return curve([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.02, (a[2] + b[2]) / 2 - 0.02], b]);
-  });
-for (const c of PV) { const m = new THREE.Mesh(tube(c, t => lerp(0.017, 0.022, smooth(0, 0.4, t)), 20, 12), veinMat); heartG.add(m); addPart('pulmVein', m, 'heart'); }
-/* Pulmonary embolism: a clot in the right pulmonary artery */
-
-const clotMat = tissueMat('#3a0a40', { cut: '#2a0630', extra: { roughness: 0.8, emissive: new THREE.Color('#5a1a7a'), emissiveIntensity: 0.6 } });
-const clot = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.IcosahedronGeometry(1, 3), 0.25, 5))), clotMat);
-clot.position.copy(PA.R.getPointAt(0.92)); clot.scale.set(0.06, 0.045, 0.045); clot.visible = false; heartG.add(clot);
 
 
 /* =====================================================================
-   Heart and aorta (context)
+   Heart and great vessels (real), pulmonary trunk and veins
    ===================================================================== */
+/* Everything around the heart sits in one group so a tension pneumothorax can push it sideways */
+const heartG = new THREE.Group(); resp.add(heartG);
 /* Four hollow chambers. Outside they share the same muscle; inside, the right side holds oxygen-poor
    blood (blue lining) and the left side oxygen-rich blood (red lining). Opened slices each chamber. */
 const rightMat = tissueMat('#a9384f', { inner: '#34418f', extra: { roughness: 0.6 } });
 const leftMat = tissueMat('#bd2c38', { inner: '#b4202e', extra: { roughness: 0.6 } });
-function chamber(key, m, c, apex, len, w, d, taper, seed) {
-  const g = lumpy(new THREE.SphereGeometry(1, 48, 36), 0.03, seed), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 1 - taper * Math.pow(Math.max(0, -p.getY(i)), 1.3); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-  const mesh = new THREE.Mesh(smoothGeo(g), m);
-  const ax = apex.clone().normalize();
-  mesh.position.copy(c); mesh.quaternion.setFromUnitVectors(V3(0, -1, 0), ax); mesh.scale.set(w, len, d);
-  mesh.userData = { base: mesh.scale.clone(), c: c.clone(), ax, len };
+function chamber(id, key, m) {
+  const g = withT(MESH[id].g), c = LP(LMK[id + 'C']);
+  g.translate(-c.x, -c.y, -c.z);
+  const mesh = new THREE.Mesh(g, m); mesh.position.copy(c); mesh.userData = { base: V3(1, 1, 1), c };
   heartG.add(mesh); addPart(key, mesh, 'heart'); return mesh;
 }
-// a point on a chamber's long axis: f = 1 at its base (top), -1 at its tip
-const axisPt = (ch, f) => ch.userData.c.clone().addScaledVector(ch.userData.ax, -f * ch.userData.len);
-const RA = chamber('rightAtrium', rightMat, V3(-0.135, 0.91, 0.105), V3(0, -1, 0.15), 0.112, 0.106, 0.106, 0.1, 11);
-const RV = chamber('rightVentricle', rightMat, V3(0.04, 0.785, 0.23), V3(0.55, -0.6, 0.58), 0.188, 0.15, 0.1, 0.6, 12);
-const LA = chamber('leftAtrium', leftMat, V3(0.078, 0.985, -0.07), V3(0, -1, 0), 0.088, 0.15, 0.094, 0.1, 13);
-const LV = chamber('leftVentricle', leftMat, V3(0.2, 0.81, 0.068), V3(0.62, -0.6, 0.5), 0.212, 0.138, 0.138, 0.55, 14);
+const RA = chamber('RA', 'rightAtrium', rightMat), RV = chamber('RV', 'rightVentricle', rightMat), LA = chamber('LA', 'leftAtrium', leftMat), LV = chamber('LV', 'leftVentricle', leftMat);
 const ATRIA = [RA, LA], VENTRICLES = [RV, LV];
-/* Valves: rings where blood leaves each chamber */
-const valveMat = tissueMat('#f3e6d2', { cut: '#e2d2b8' });
-function valve(key, p, dir, r) {
-  const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.007, 8, 32), valveMat);
-  m.position.copy(p); m.quaternion.setFromUnitVectors(V3(0, 0, 1), dir.clone().normalize()); heartG.add(m); addPart(key, m, 'heart'); return m;
-}
-valve('rightVentricle', axisPt(RV, 0.85), RV.userData.ax, 0.034);                        // tricuspid: right atrium → right ventricle
-valve('leftVentricle', axisPt(LV, 0.85), LV.userData.ax, 0.034);                         // mitral: left atrium → left ventricle
-valve('rightVentricle', PA.trunk.getPointAt(0.12), PA.trunk.getTangentAt(0.12), 0.043);  // pulmonary valve
-/* Aorta: leaves the LEFT VENTRICLE, rises to the right of the pulmonary trunk, arches over the left bronchus */
 const aortaMat = tissueMat('#c8303c', { inner: '#8a2030' });
-const AORTA = curve([[0.12, 0.86, 0.07], [0.05, 0.97, 0.105], [-0.03, 1.1, 0.18], [-0.03, 1.32, 0.18], [0.05, 1.45, 0.14], [0.15, 1.47, 0.02], [0.18, 1.4, -0.12], [0.15, 1.25, -0.22], [0.12, 0.9, -0.28], [0.1, 0.45, -0.3]]);
-const aorta = new THREE.Mesh(tube(AORTA, 0.038, 70, 18), aortaMat);
-heartG.add(aorta); addPart('heart', aorta, 'heart');
-valve('leftVentricle', AORTA.getPointAt(0.035), AORTA.getTangentAt(0.035), 0.032);      // aortic valve
-/* Venae cavae: oxygen-poor blood from the body into the RIGHT ATRIUM */
 const cavaMat = tissueMat('#4a63c8', { inner: '#33449a' });
-const SVC = curve([[-0.13, 1.42, 0.15], [-0.125, 1.15, 0.15], [-0.11, 0.95, 0.12]]);
-const IVC = curve([[-0.1, 0.4, 0.03], [-0.1, 0.65, 0.06], [-0.1, 0.85, 0.09]]);
-for (const [c, r] of [[SVC, 0.03], [IVC, 0.034]]) { const m = new THREE.Mesh(tube(c, r, 24, 14), cavaMat); heartG.add(m); addPart('heart', m, 'heart'); }
+const coroMat = tissueMat('#d8404c', { cut: '#b03040' });
+for (const [id, m] of [['aorta', aortaMat], ['svc', cavaMat], ['ivc', cavaMat], ['coronary', coroMat], ['cardiacV', cavaMat]]) { if (!MESH[id]) continue; const mesh = new THREE.Mesh(setSideFromNormal(withT(MESH[id].g)), m); heartG.add(mesh); addPart('heart', mesh, 'heart'); }
+{ const m = new THREE.Mesh(setSideFromNormal(withT(MESH.paC.g)), arteryMat); heartG.add(m); addPart('pulmArtery', m, 'heart'); }
+{ const m = new THREE.Mesh(setSideFromNormal(withT(MESH.pvC.g)), veinMat); heartG.add(m); addPart('pulmVein', m, 'heart'); }
+/* centre lines of the central vessels from their measured ends: [end, centre, end] */
+const ends = (key, startNear) => { const [a, c, b] = LMK[key].map(LP); return a.distanceTo(startNear) < b.distanceTo(startNear) ? [a, c, b] : [b, c, a]; };
+const PA = { trunk: curve(ends('pa:Pulmonary trunk', RV.userData.c)) };
+{ const tr = PA.trunk.getPointAt(1); PA.R = curve(ends('pa:Right pulmonary artery', tr)); PA.L = curve(ends('pa:Left pulmonary artery', tr)); }
+const AV = k => LMK['v:' + k] ? LMK['v:' + k].map(LP) : null;
+const lowFirst = a => a[0].y < a[2].y ? a.slice(0, 3) : [a[2], a[1], a[0]];
+const asc = AV('Ascending aorta'), arch = AV('Arch of aorta'), desc = AV('Descending aorta');
+const AORTA = curve([...lowFirst(asc), arch[1].clone().add(V3(0, 0.03, 0)), ...(desc ? lowFirst(desc).reverse() : [])].filter((p, i, A) => !i || p.distanceTo(A[i - 1]) > 0.02));
+const svcA = AV('Superior vena cava'), ivcB = LMK.ivcBox;
+const SVC = curve([svcA[0].y > svcA[2].y ? svcA[0] : svcA[2], svcA[1], RA.userData.c]);
+const IVC = curve([V3((ivcB[0][0] + ivcB[1][0]) / 2, ivcB[0][1], (ivcB[0][2] + ivcB[1][2]) / 2), RA.userData.c.clone().add(V3(0, -0.06, 0)), RA.userData.c]);
+const PV = ['Right superior', 'Right inferior', 'Left superior', 'Left inferior'].map(n => {
+  const [a, c, b] = LMK['pv:' + n + ' pulmonary vein'].map(LP);
+  return Math.abs(a.x) > Math.abs(b.x) ? curve([a, c, b]) : curve([b, c, a]);
+});
+/* Pulmonary embolism: a clot in the right pulmonary artery */
+const clotMat = tissueMat('#3a0a40', { cut: '#2a0630', extra: { roughness: 0.8, emissive: new THREE.Color('#5a1a7a'), emissiveIntensity: 0.6 } });
+const clot = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.IcosahedronGeometry(1, 3), 0.25, 5))), clotMat);
+clot.position.copy(PA.R.getPointAt(0.75)); clot.scale.set(0.05, 0.04, 0.04); clot.visible = false; heartG.add(clot);
 /* Blood flow: blue from the body → right atrium → right ventricle → pulmonary arteries;
    red from the pulmonary veins → left atrium → left ventricle → aorta */
 function flowPath(...parts) {
@@ -891,62 +760,67 @@ function flowPath(...parts) {
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
   return { pts, cum };
 }
-const intoRV = [RA.userData.c, axisPt(RV, 0.85), RV.userData.c, axisPt(RV, -0.2)];
-const intoLV = [LA.userData.c, axisPt(LV, 0.85), LV.userData.c, axisPt(LV, -0.3)];
+const intoRV = [RA.userData.c, RV.userData.c];
+const intoLV = [LA.userData.c, LV.userData.c];
 const FLOW = [
   ...[IVC, SVC].flatMap(v => [PA.R, PA.L].map(br => ({ blue: true, P: flowPath(v, ...intoRV, PA.trunk, br) }))),
   ...PV.map(v => ({ blue: false, P: flowPath(v, ...intoLV, AORTA) })),
 ];
-const blood = pointCloud(110, 0.035, 'heart', heartG);
+const blood = pointCloud(110, 0.03, 'heart', heartG);
 const BLOOD_SEED = Array.from({ length: blood.n }, (_, i) => ({ f: FLOW[i % FLOW.length], u: rnd() }));
 
 
 /* =====================================================================
-   Disease structures inside the lungs
+   Disease structures inside the lungs (placed from the real lobes)
    ===================================================================== */
 const lesionMat = tissueMat('#e9dcb8', { inner: '#3a2a22', extra: { roughness: 0.7 } });
 const tbCavity = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.IcosahedronGeometry(1, 4), 0.18, 8))), lesionMat);
-tbCavity.position.set(-0.44, 1.64, -0.02); tbCavity.visible = false; resp.add(tbCavity);
+tbCavity.position.copy(pickBest(SAMPLES.R0.filter(p => p.y < LB.R[1][1] - 0.1), p => p.y)); tbCavity.visible = false; resp.add(tbCavity);
 const tubercleMat = tissueMat('#efe2bd', { cut: '#d9c99a' });
-const tubercles = [];
-for (let i = 0; tubercles.length < 26 && i < 400; i++) {
-  const side = i % 4 === 3 ? 'L' : 'R', L = LUNG[side];
-  const p = V3(L.cx + (rnd() - 0.5) * 0.7, 1.35 + rnd() * 0.45, -0.3 + rnd() * 0.6);
-  if (!insideLung(L, p, 0.08) || lobeOf(L, p) !== 0) continue;
-  const m = new THREE.Mesh(withT(new THREE.IcosahedronGeometry(1, 2)), tubercleMat); m.position.copy(p); m.userData.r = 0.012 + rnd() * 0.012; m.userData.on = rnd();
-  m.visible = false; resp.add(m); tubercles.push(m);
-}
+const tubercles = [...SAMPLES.R0.filter(p => p.y > LB.R[1][1] - 0.5).slice(0, 19), ...SAMPLES.L0.filter(p => p.y > LB.L[1][1] - 0.45).slice(0, 7)].map(p => {
+  const m = new THREE.Mesh(withT(new THREE.IcosahedronGeometry(1, 2)), tubercleMat); m.position.copy(p); m.userData.r = 0.01 + rnd() * 0.01; m.userData.on = rnd();
+  m.visible = false; resp.add(m); return m;
+});
 const nodeMat = tissueMat('#9aa58a', { cut: '#7f8a70' });
-const lymph = [[-0.16, 1.22, 0.04, 'tb'], [0.2, 1.14, 0.05, 'ca'], [0.03, 1.2, -0.07, 'ca'], [0.1, 1.34, 0.05, 'ca'], [0.26, 1.26, 0.02, 'ca']].map(([x, y, z, k]) => {
-  const m = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 20, 14), 0.1, x * 9))), nodeMat); m.position.set(x, y, z); m.userData.k = k; m.visible = false; resp.add(m); return m;
+const lymph = [[LUNG_HILUM.R.clone().add(V3(0.03, 0.06, 0.07)), 'tb'], [LUNG_HILUM.L.clone().add(V3(-0.03, 0.03, 0.08)), 'ca'], [CARINA.clone().add(V3(0.01, -0.1, -0.03)), 'ca'],
+  [tracheaCurve.getPointAt(0.75).add(V3(0.07, 0, 0.02)), 'ca'], [LUNG_HILUM.L.clone().add(V3(-0.06, 0.1, 0.05)), 'ca']].map(([p, k], i) => {
+  const m = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.SphereGeometry(1, 20, 14), 0.1, i * 3 + 1))), nodeMat); m.position.copy(p); m.userData.k = k; m.visible = false; resp.add(m); return m;
 });
 const tumorMat = tissueMat('#8f7a72', { cut: '#d8cfc4', extra: { roughness: 0.85, clearcoat: 0.1 } });
 const tumor = new THREE.Mesh(withT(smoothGeo(lumpy(new THREE.IcosahedronGeometry(1, 5), 0.24, 4))), tumorMat);
-tumor.position.set(0.52, 1.38, 0.08); tumor.visible = false; resp.add(tumor);
+{ const aim = LUNG_HILUM.L.clone().add(V3(0.14, 0.2, 0.1)); tumor.position.copy(pickBest(SAMPLES.L0, p => -p.distanceTo(aim))); }
+tumor.visible = false; resp.add(tumor);
 /* COPD: bullae — large blisters at the tops of the lungs */
 const bullaMat = shellMat('#fff4f6', 0.08, 0.6, '1.0, 0.9, 0.9');
-const bullae = [[-0.42, 1.74, 0.05, 0.08], [-0.58, 1.62, 0.14, 0.06], [-0.3, 1.66, -0.12, 0.05], [0.48, 1.72, 0.05, 0.075], [0.62, 1.6, 0.12, 0.055], [0.36, 1.62, -0.12, 0.05]].map(([x, y, z, r]) => {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), bullaMat); m.position.set(x, y, z); m.userData.r = r; m.visible = false; m.renderOrder = 8; resp.add(m); return m;
-});
+const bullae = [];
+for (const sd of ['R', 'L']) {
+  const g = lungs[sd].g, top = LB[sd][1][1], s = sd === 'R' ? -1 : 1;
+  for (const [dx, dz, dy, r] of [[0, 0.06, 0.02, 0.06], [0.3, 0.5, 0.1, 0.045], [0.2, -0.5, 0.08, 0.04]]) {
+    const p = support(g, V3(dx * s, 1, dz), v => v.y > top - 0.12 - dy).clone().add(V3(0, -0.03, 0));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), bullaMat); m.position.copy(p); m.userData.r = r; m.visible = false; m.renderOrder = 8; resp.add(m); bullae.push(m);
+  }
+}
 /* Asthma: plugs of mucus in some small airways */
 const mucusMat = tissueMat('#f2d26a', { cut: '#d9b84a', extra: { roughness: 0.3, clearcoat: 0.8 } });
 const plugs = [];
-for (const side of ['R', 'L']) {
-  const cands = TREE[side].nodes.filter(n => n.gen >= 3 && n.gen <= 5);
-  for (let i = 0; i < 9; i++) {
+for (const sd of ['R', 'L']) {
+  const cands = GRAPH.filter(n => n.lobe[0] === sd && n.lobe[1] !== 'M' && n.gen >= 3);
+  for (let i = 0; i < 9 && cands.length; i++) {
     const n = cands[Math.floor(rnd() * cands.length)];
-    const m = new THREE.Mesh(withT(new THREE.SphereGeometry(1, 12, 10)), mucusMat); m.position.copy(n.p); m.userData.r = n.r * 1.25; m.visible = false; treeGroups[side].add(m); plugs.push(m);
+    const m = new THREE.Mesh(withT(new THREE.SphereGeometry(1, 12, 10)), mucusMat); m.position.copy(n.Q); m.userData.r = n.r * 1.4; m.visible = false; treeGroups[sd].add(m); plugs.push(m);
   }
 }
+lungs.R.mesh.material.userData.L.uIschP.value.copy(pickBest(SAMPLES.R2, p => -p.x - 0.5 * p.y));
+lungs.L.mesh.material.userData.L.uCaP.value.copy(tumor.position);
 
 
 /* =====================================================================
    Alveoli close-up: a magnified bubble beside the chest
    ===================================================================== */
-const IC = V3(1.72, 1.05, 0.15), IR = 0.42;
+const LINK_P = support(lungs.L.g, V3(1, 0, 0.25), v => Math.abs(v.y - (LB.L[0][1] + LB.L[1][1]) / 2) < 0.06);
+const IC = LINK_P.clone().add(V3(0.78, -0.03, 0.04)), IR = 0.42;
 const zoom = new THREE.Group(); resp.add(zoom);
 const bubble = new THREE.Mesh(new THREE.SphereGeometry(IR, 48, 32), shellMat('#bfe6ff', 0.02, 0.32)); bubble.position.copy(IC); bubble.renderOrder = 21; zoom.add(bubble);
-const LINK_P = V3(0.94, 1.08, 0.12);
 const link = new THREE.Mesh(tube(curve([LINK_P, LINK_P.clone().lerp(IC, 0.5).add(V3(0, 0.06, 0)), IC.clone().add(V3(-IR, 0, 0))]), 0.004, 20, 6), mat({ color: '#bfe6ff', transparent: true, opacity: 0.5, depthWrite: false }));
 zoom.add(link);
 const linkRing = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.004, 8, 32), mat({ color: '#bfe6ff', transparent: true, opacity: 0.7 })); linkRing.position.copy(LINK_P); linkRing.rotation.y = Math.PI / 2; zoom.add(linkRing);
@@ -955,9 +829,9 @@ const alvMat = tissueMat('#f5b3bf', { inner: '#eb94a4', extra: { roughness: 0.5,
 const termCurve = curve([IC.clone().add(V3(-0.4, 0.04, -0.02)), IC.clone().add(V3(-0.24, 0.02, 0)), IC.clone().add(V3(-0.12, 0, 0.01))]);
 const termBr = new THREE.Mesh(tube(termCurve, t => lerp(0.034, 0.028, t), 20, 18, 0.9), bronchioleMat); zoom.add(termBr); addPart('alveoli', termBr, 'zoom');
 const SACS = [V3(0.06, 0.12, 0.02), V3(0.08, -0.12, -0.01)].map(o => IC.clone().add(o));
-const ducts = SACS.map(c => { const m = new THREE.Mesh(tube(curve([IC.clone().add(V3(-0.12, 0, 0.01)), IC.clone().lerp(c, 0.55), c]), 0.026, 16, 14, 0.95), alvMat); zoom.add(m); addPart('alveoli', m, 'zoom'); return m; });
+SACS.forEach(c => { const m = new THREE.Mesh(tube(curve([IC.clone().add(V3(-0.12, 0, 0.01)), IC.clone().lerp(c, 0.55), c]), 0.026, 16, 14, 0.95), alvMat); zoom.add(m); addPart('alveoli', m, 'zoom'); });
 const alveoli = [];
-SACS.forEach((c, si) => {
+SACS.forEach(c => {
   const away = c.clone().sub(IC.clone().add(V3(-0.12, 0, 0))).normalize();
   for (let i = 0; i < 11; i++) {
     const y = 1 - (i + 0.5) / 11 * 2, rr = Math.sqrt(1 - y * y), th = i * 2.39996;
@@ -974,7 +848,7 @@ const fluids = alveoli.map(a => { const f = new THREE.Mesh(new THREE.SphereGeome
 /* Capillary net: rings around each alveolus, fed by a blue arteriole and drained by a red venule */
 const capMat = tissueMat('#c8445e', { cut: '#a33048' });
 const capRings = [];
-alveoli.forEach((a, i) => {
+alveoli.forEach(a => {
   const { home, r } = a.userData, n1 = V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), n2 = V3(0, 1, 0).cross(n1).normalize(), n3 = n1.clone().cross(n2);
   const pts = Array.from({ length: 13 }, (_, k) => { const t = k / 12 * TAU; return home.clone().addScaledVector(n2, Math.cos(t) * r * 1.04).addScaledVector(n3, Math.sin(t) * r * 1.04); });
   const m = new THREE.Mesh(tube(curve(pts), 0.0055, 40, 6, 0.5), capMat); zoom.add(m); addPart('capillaries', m, 'zoom'); capRings.push({ pts, mesh: m });
@@ -987,28 +861,19 @@ zoom.add(arteriole, venule); addPart('capillaries', arteriole, 'zoom'); addPart(
 /* =====================================================================
    Particles: air in and out, gas exchange, infection
    ===================================================================== */
-function pointCloud(n, size, layer, parent = resp) {
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.PointsMaterial({ size, map: DOT, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 30; parent.add(p); if (layer) addLayer(layer, p);
-  return { p, pos, col, n, g };
-}
-/* Air paths: nostril → nasal cavity → pharynx → larynx → trachea → main bronchus → … → a terminal bronchiole */
+/* Air paths: nostril → nasal cavity → pharynx → larynx → trachea → main bronchus → … → the end of a real airway */
 const UPPER = [...nasalCurve.getSpacedPoints(8), ...pharynxCurve.getSpacedPoints(8).slice(1), ...larynxCurve.getSpacedPoints(5).slice(1), ...tracheaCurve.getSpacedPoints(10).slice(1)];
 const AIR_PATHS = [];
-for (const side of ['R', 'L']) {
-  for (const t of TREE[side].terms) {
-    const chain = []; let n = t;
-    while (n) { chain.unshift(n.p); n = n.parent; }
-    const pre = side === 'R' && chain[0] === TREE.R.rul.p ? MAIN.R.getSpacedPoints(6).slice(1, 3) : MAIN[side].getSpacedPoints(6).slice(1);
-    const pts = [...UPPER, ...pre, ...chain], cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-    AIR_PATHS.push({ pts, cum, side, split: UPPER.length });
-  }
+for (const leaf of GRAPH.filter(n => !n.kids.length && n.lobe[1] !== 'M' && n.lobe !== 'T')) {
+  const chain = []; let n = leaf;
+  while (n && n.lobe !== 'T') { chain.unshift(n); n = n.parent >= 0 ? GRAPH[n.parent] : null; }
+  const pts = [...UPPER]; let split = UPPER.length;
+  for (const c of chain) { pts.push(c.P, c.Q); if (c.lobe.endsWith('M')) split = pts.length; }
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  AIR_PATHS.push({ pts, cum, side: leaf.lobe[0], split });
 }
-const air = pointCloud(90, 0.05, 'air');
-const AIR_SEED = Array.from({ length: air.n }, (_, i) => ({ path: AIR_PATHS[Math.floor(rnd() * AIR_PATHS.length)], u: rnd(), j: rnd() }));
+const air = pointCloud(90, 0.045, 'air');
+const AIR_SEED = Array.from({ length: air.n }, () => ({ path: AIR_PATHS[Math.floor(rnd() * AIR_PATHS.length)], u: rnd(), j: rnd() }));
 function pathAt(P, s, out) {
   const L = P.cum[P.cum.length - 1] * s; let i = 1;
   while (i < P.cum.length - 1 && P.cum[i] < L) i++;
@@ -1017,40 +882,36 @@ function pathAt(P, s, out) {
 }
 const gas = pointCloud(46, 0.04, 'zoom', zoom);
 const GAS_SEED = Array.from({ length: gas.n }, (_, i) => ({ a: alveoli[i % alveoli.length], ring: capRings[i % capRings.length], k: rnd(), o2: i % 2 === 0, j: V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.05) }));
-const fx = pointCloud(60, 0.05, null);
-const FX_PTS = [];
-for (let i = 0; FX_PTS.length < fx.n && i < 2000; i++) {
-  const p = V3(-0.95 + rnd() * 0.8, 0.6 + rnd() * 0.7, -0.5 + rnd() * 0.9);
-  if (insideLung(LUNG.R, p, 0.06) && lobeOf(LUNG.R, p) === 2) FX_PTS.push(p);
-}
-while (FX_PTS.length < fx.n) FX_PTS.push(V3(-0.6, 0.9, -0.2));
+const fx = pointCloud(60, 0.045, null);
+const FX_PTS = Array.from({ length: fx.n }, (_, i) => SAMPLES.R2[i % SAMPLES.R2.length]);
 
 
 /* =====================================================================
-   Labels
+   Labels (anchored on the real structures)
    ===================================================================== */
+const P3 = v => v.toArray();
 const LABEL_DEFS = [
-  { k: 'nose', p: [0.02, 2.62, 0.48], mid: true },
-  { minor: true, k: 'pharynx', p: [0, 2.34, -0.15], left: true },
-  { minor: true, k: 'epiglottis', p: [0.04, 2.21, 0.06], left: true },
-  { k: 'larynx', p: [0.1, 1.98, 0.14] },
-  { k: 'trachea', p: [0.06, 1.62, 0.07] },
-  { k: 'bronchi', p: [-0.14, 1.2, 0.02], left: true },
-  { mid: true, k: 'bronchioles', p: [0.62, 0.98, 0.22] },
-  { k: 'rightLung', p: [-0.64, 1.38, 0.28], layer: 'lungs', left: true },
-  { k: 'leftLung', p: [0.66, 1.3, 0.26], layer: 'lungs' },
-  { minor: true, k: 'pleura', p: [-0.96, 0.75, 0.2], layer: 'lungs', left: true },
-  { k: 'alveoli', p: [1.72, 1.5, 0.16], layer: 'zoom' },
-  { minor: true, k: 'capillaries', p: [2.02, 0.86, 0.28], layer: 'zoom' },
-  { minor: true, k: 'heart', p: [0.05, 1.5, 0.15], layer: 'heart' },
-  { k: 'rightAtrium', p: [-0.24, 0.93, 0.14], layer: 'heart', left: true },
-  { k: 'rightVentricle', p: [0.03, 0.7, 0.32], layer: 'heart', left: true },
-  { k: 'leftAtrium', p: [0.22, 1.02, -0.06], layer: 'heart' },
-  { k: 'leftVentricle', p: [0.34, 0.72, 0.12], layer: 'heart' },
-  { k: 'pulmArtery', p: [0.15, 1.1, 0.26], layer: 'heart' },
-  { minor: true, k: 'pulmVein', p: [0.24, 1.04, -0.09], layer: 'heart' },
-  { k: 'diaphragm', p: [-0.82, 0.48, 0.28], layer: 'body', left: true },
-  { minor: true, k: 'ribs', p: [0.63, 1.62, 0.14], layer: 'body' },
+  { k: 'nose', p: P3(up(0.02, 2.62, 0.48)), mid: true },
+  { minor: true, k: 'pharynx', p: P3(up(0, 2.3, -0.13)), left: true },
+  { minor: true, k: 'epiglottis', p: P3(support(MESH.epiglottis.g, V3(0, 1, 0.3))), left: true },
+  { k: 'larynx', p: P3(support(MESH.thyroidC.g, V3(0.5, 0.2, 1))) },
+  { k: 'trachea', p: P3(tracheaCurve.getPointAt(0.45).add(V3(0.03, 0, sliceR(tracheaCurve.getPointAt(0.45).y) + 0.01))) },
+  { k: 'bronchi', p: P3(support(MESH.bronchusR.g, V3(-1, 0.2, 0.2))), left: true },
+  { mid: true, k: 'bronchioles', p: P3(support(MESH.treeL.g, V3(1, -0.3, 0.6))) },
+  { k: 'rightLung', p: P3(support(lungs.R.g, V3(-0.7, 0.3, 1))), layer: 'lungs', left: true },
+  { k: 'leftLung', p: P3(support(lungs.L.g, V3(0.7, 0.2, 1))), layer: 'lungs' },
+  { minor: true, k: 'pleura', p: P3(support(lungs.R.g, V3(-1, -0.6, 0.2)).add(V3(-0.02, 0, 0))), layer: 'lungs', left: true },
+  { k: 'alveoli', p: P3(IC.clone().add(V3(0, 0.45, 0.01))), layer: 'zoom' },
+  { minor: true, k: 'capillaries', p: P3(IC.clone().add(V3(0.3, -0.19, 0.13))), layer: 'zoom' },
+  { minor: true, k: 'heart', p: P3(support(MESH.aorta.g, V3(0.2, 1, 0.3))), layer: 'heart' },
+  { minor: true, k: 'rightAtrium', p: P3(RA.userData.c.clone().add(V3(-0.08, 0, 0.06))), layer: 'heart', left: true },
+  { minor: true, k: 'rightVentricle', p: P3(RV.userData.c.clone().add(V3(-0.04, -0.03, 0.09))), layer: 'heart', left: true },
+  { minor: true, k: 'leftAtrium', p: P3(LA.userData.c.clone().add(V3(0.07, 0, -0.04))), layer: 'heart' },
+  { minor: true, k: 'leftVentricle', p: P3(LV.userData.c.clone().add(V3(0.1, -0.04, 0.02))), layer: 'heart' },
+  { k: 'pulmArtery', p: P3(PA.trunk.getPointAt(0.7).add(V3(0.02, 0, 0.04))), layer: 'heart' },
+  { minor: true, k: 'pulmVein', p: P3(PV[2].getPointAt(0.4)), layer: 'heart' },
+  { k: 'diaphragm', p: P3(support(diaGeo, V3(-0.6, 1, 0.5))), layer: 'body', left: true },
+  { minor: true, k: 'ribs', p: P3(support(MESH.ribs.g, V3(1, 0.2, 0.4))), layer: 'body' },
 ];
 
 
@@ -1072,8 +933,8 @@ function updateBreath(dt) {
   const B = (f < 0.4 ? 0.5 - 0.5 * Math.cos(Math.PI * f / 0.4) : 0.5 + 0.5 * Math.cos(Math.PI * (f - 0.4) / 0.6)) * depth;
   BR.B = B;
   const S = sevVal();
-  BR.dome = (1 - 0.22 * B) * (1 - 0.5 * S.co);
-  BR.drop = 0.05 * B + 0.06 * S.co;
+  BR.dome = (1 - 0.3 * B) * (1 - 0.55 * S.co);
+  BR.drop = 0.035 * B + 0.05 * S.co;
 }
 function updateStructures(time) {
   const S = sevVal(), B = BR.B;
@@ -1083,24 +944,24 @@ function updateStructures(time) {
   if (S.px > 0.001) { kR.dome = lerp(BR.dome, 1, 0.85 * S.px); kR.drop = lerp(BR.drop, 0, 0.85 * S.px); }
   updateLung(lungs.R, kR); updateLung(lungs.L, kL);
   for (const pl of pleura) {
-    const P = pl.g.attributes.position, D = pl.D, k = { dome: BR.dome, drop: BR.drop, exp: B, sc: 1.03 + 0.07 * S.co - 0.08 * S.fi, col: 0 };
-    for (let i = 0; i < P.count; i++) { lungPoint(pl.L, D[i * 3], D[i * 3 + 1], D[i * 3 + 2], k, _lv); P.setXYZ(i, _lv.x, _lv.y, _lv.z); }
-    P.needsUpdate = true; pl.g.computeVertexNormals(); pl.g.computeBoundingSphere();
+    const P = pl.g.attributes.position.array, p0 = pl.p0, k = { dome: BR.dome, drop: BR.drop, exp: B, sc: 1.03 + 0.07 * S.co - 0.08 * S.fi, col: 0 };
+    for (let i = 0; i < p0.length; i += 3) { lungMove(pl.sd, p0[i], p0[i + 1], p0[i + 2], k, _lv); P[i] = _lv.x; P[i + 1] = _lv.y; P[i + 2] = _lv.z; }
+    pl.g.attributes.position.needsUpdate = true; pl.g.computeVertexNormals(); pl.g.computeBoundingSphere();
   }
   pleuraMat.userData.S.uK.value = 1 + 3.5 * S.px;
   updateDiaphragm();
-  // airways follow their lung: scale about the hilum
+  // airways and vessels follow their lung: scale about the hilum
   const treeK = { R: (1 + 0.035 * B * (1 - S.px)) * (1 - 0.48 * smooth(0, 1, S.px)) * (1 + 0.05 * S.co - 0.1 * S.fi), L: (1 + 0.035 * B) * (1 + 0.05 * S.co - 0.1 * S.fi) };
-  for (const side of ['R', 'L']) { const g = treeGroups[side], H = LUNG_HILUM[side], k = treeK[side]; g.scale.setScalar(k); g.position.copy(H).multiplyScalar(1 - k); }
+  for (const sd of ['R', 'L']) { const g = treeGroups[sd], H = LUNG_HILUM[sd], k = treeK[sd]; g.scale.setScalar(k); g.position.copy(H).multiplyScalar(1 - k); }
   BR.treeK = treeK;
-  cage.scale.set(1 + 0.022 * B, 1, 1 + 0.03 * B);
-  folds.forEach((g, i) => { g.rotation.y = (i ? 1 : -1) * (0.05 + 0.32 * B); });
+  cage.scale.set(1 + 0.02 * B, 1, 1 + 0.028 * B);
+  folds.forEach((g, i) => { g.rotation.y = (LMK.vocal[i][0][0] > 0 ? 1 : -1) * (0.05 + 0.32 * B); });
   heartG.position.x = 0.07 * smooth(0.66, 1, S.px);
   // atria squeeze first, then the ventricles
   const beat = (time * 1.2) % 1, ka = beat < 0.15 ? Math.sin(Math.PI * beat / 0.15) : 0, kv = beat > 0.15 && beat < 0.5 ? Math.sin(Math.PI * (beat - 0.15) / 0.35) : 0;
-  ATRIA.forEach(m => m.scale.copy(m.userData.base).multiplyScalar(1 - 0.07 * ka));
-  VENTRICLES.forEach(m => m.scale.copy(m.userData.base).multiplyScalar(1 - 0.06 * kv));
-  RV.scale.multiplyScalar(1 + 0.18 * smooth(0.45, 1, S.pe));
+  ATRIA.forEach(m => m.scale.copy(m.userData.base).multiplyScalar(1 - 0.05 * ka));
+  VENTRICLES.forEach(m => m.scale.copy(m.userData.base).multiplyScalar(1 - 0.045 * kv));
+  RV.scale.multiplyScalar(1 + 0.15 * smooth(0.45, 1, S.pe));
 
   // lung tissue patterns
   const LR = lungs.R.mesh.material.userData.L, LL = lungs.L.mesh.material.userData.L;
@@ -1113,30 +974,30 @@ function updateStructures(time) {
   LR.uPale.value = LL.uPale.value = smooth(0.3, 1, S.co);
 
   // airways: asthma narrows and inflames the small airways; COPD inflames them a little
-  setU([bronchioleMat], { uNarrow: 0.55 * S.as + 0.15 * S.co, uNarA: 0.3, uInfA: 0.3, uInfB: 1.2, uInfAmt: 0.85 * S.as + 0.4 * S.co, uSwell: 0 });
-  setU([bronchiMat], { uNarrow: 0.15 * S.as, uNarA: 0.2, uInfA: 0.2, uInfB: 1.2, uInfAmt: 0.4 * S.as + 0.35 * S.co, uSwell: 0 });
+  setU([bronchioleMat], { uNarrow: 0.5 * S.as + 0.12 * S.co, uNarA: 0.2, uInfA: 0.2, uInfB: 1.2, uInfAmt: 0.85 * S.as + 0.4 * S.co, uSwell: 0 });
+  setU([bronchiMat], { uNarrow: 0.15 * S.as, uNarA: 0.05, uInfA: 0.05, uInfB: 1.2, uInfAmt: 0.4 * S.as + 0.35 * S.co, uSwell: 0 });
   plugs.forEach((m, i) => { const k = smooth(0.25 + (i % 5) * 0.1, 0.65 + (i % 5) * 0.08, S.as); m.visible = k > 0.01; m.scale.setScalar(Math.max(0.001, m.userData.r * k)); });
 
   // COPD bullae
   bullae.forEach((m, i) => { const k = smooth(0.35 + i * 0.06, 0.8 + i * 0.03, S.co); m.visible = k > 0.01; m.scale.setScalar(Math.max(0.001, m.userData.r * k * (1 + 0.04 * B))); });
   // TB: granuloma that hollows into a cavity, tubercles, hilar node
   const tk = smooth(0.02, 0.5, S.tb);
-  tbCavity.visible = tk > 0.01; tbCavity.scale.setScalar(Math.max(0.001, lerp(0.03, 0.1, tk)));
+  tbCavity.visible = tk > 0.01; tbCavity.scale.setScalar(Math.max(0.001, lerp(0.025, 0.08, tk)));
   lesionMat.userData.U.uInner.value.set('#e0d2ac').lerp(new THREE.Color('#2a1c18'), smooth(0.6, 0.95, S.tb));
   tubercles.forEach(m => { const k = smooth(0.3 + m.userData.on * 0.45, 0.45 + m.userData.on * 0.5, S.tb); m.visible = k > 0.01; m.scale.setScalar(Math.max(0.001, m.userData.r * k)); });
   // lung cancer: tumor and lymph nodes
-  const ck = smooth(0, 0.9, S.ca); tumor.visible = ck > 0.01; tumor.scale.setScalar(Math.max(0.001, lerp(0.03, 0.16, ck)));
+  const ck = smooth(0, 0.9, S.ca); tumor.visible = ck > 0.01; tumor.scale.setScalar(Math.max(0.001, lerp(0.025, 0.12, ck)));
   lymph.forEach((m, i) => {
     const k = m.userData.k === 'tb' ? smooth(0.15, 0.6, S.tb) : smooth(0.35 + i * 0.08, 0.75 + i * 0.05, S.ca);
-    m.visible = k > 0.01; m.scale.set(0.045, 0.035, 0.035).multiplyScalar(Math.max(0.02, k));
+    m.visible = k > 0.01; m.scale.set(0.04, 0.03, 0.03).multiplyScalar(Math.max(0.02, k));
   });
   // pulmonary embolism
-  const pk = smooth(0, 0.4, S.pe); clot.visible = pk > 0.01; clot.scale.set(0.06, 0.045, 0.045).multiplyScalar(Math.max(0.02, lerp(0.6, 1.25, S.pe) * pk));
+  const pk = smooth(0, 0.4, S.pe); clot.visible = pk > 0.01; clot.scale.set(0.05, 0.04, 0.04).multiplyScalar(Math.max(0.02, lerp(0.6, 1.2, S.pe) * pk));
   setU([arteryMat], { uInfA: 0, uInfB: 1.2, uInfAmt: 0, uSwell: 0 });
 
   // alveoli close-up: emphysema merges them, fibrosis thickens their walls, pneumonia fills them with fluid
   const mergeK = smooth(0.2, 1, S.co);
-  alveoli.forEach((a, i) => {
+  alveoli.forEach(a => {
     const { home, c, r } = a.userData;
     a.position.copy(home).lerp(c, 0.55 * mergeK);
     a.scale.setScalar(r * (1 + 0.9 * mergeK - 0.25 * S.fi) * (1 + 0.06 * B * (1 - S.fi)));
@@ -1160,7 +1021,7 @@ function updateParticles(time) {
     const s = clamp(B / Math.max(0.3, depth) * reach, 0, 1);
     const idx = pathAt(P, s, _p);
     if (idx > P.split) { const k = BR.treeK[P.side], H = LUNG_HILUM[P.side]; _p.sub(H).multiplyScalar(k).add(H); }
-    const w = 0.008 * Math.sin(time * 4 + i * 2.3);
+    const w = 0.006 * Math.sin(time * 4 + i * 2.3);
     air.pos.set([_p.x + w, _p.y + w * 0.6, _p.z - w], i * 3);
     const fade = smooth(0.02, 0.1, s) * (0.65 + 0.35 * sd.j);
     _c.copy(BR.inhale ? AIR_IN : AIR_OUT);
@@ -1193,7 +1054,7 @@ function updateParticles(time) {
   // pneumonia: white blood cells crowding into the right lower lobe
   for (let i = 0; i < fx.n; i++) {
     const p = FX_PTS[i], k = S.pn * (0.55 + 0.45 * Math.sin(time * 2 + i * 1.7));
-    fx.pos.set([p.x + 0.015 * Math.sin(time + i), p.y + 0.015 * Math.cos(time * 1.3 + i), p.z], i * 3);
+    fx.pos.set([p.x + 0.012 * Math.sin(time + i), p.y + 0.012 * Math.cos(time * 1.3 + i), p.z], i * 3);
     fx.col.set([1.0 * k, 0.86 * k, 0.45 * k], i * 3);
   }
   fx.g.attributes.position.needsUpdate = true; fx.g.attributes.color.needsUpdate = true;
