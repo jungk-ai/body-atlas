@@ -1,0 +1,43 @@
+<!-- Joints & Movement Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+joints
+<!--@TITLE-->
+Joints &amp; Movement Atlas — Interactive 3D Human Joints
+<!--@NAME-->
+Joints &amp; Movement
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the joints of the human skeleton and how they move
+<!--@ICON-->
+<circle cx="12" cy="12" r="3.2"/><path d="M12 8.8V3.5M12 15.2 7 20.5"/><path d="M16.5 7.5a6.3 6.3 0 0 1 1.6 6.8" opacity=".6"/><path d="m18.6 12.2-.5 2.1-2-.8" opacity=".6"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes a joint and its movement — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows the range of motion left, pain and a key clinical test.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="Bones and joints"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 8.8V3.5M12 15.2 7 20.5"/></svg><span class="t t2">Bones</span></button>
+    <button data-v="inside" title="Inside the joints — show every joint capsule, cartilage and ligament"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5" opacity=".5"/><circle cx="12" cy="12" r="3.2"/></svg><span class="t t2">Inside</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Tour the joints · Tap a stop</h4>
+  <div class="task-chips" id="tourChips">
+    <button data-t="shoulder">Ball &amp; socket</button><button data-t="elbow">Hinge</button><button data-t="radioulnar">Pivot</button>
+    <button data-t="wrist">Condyloid</button><button data-t="thumb">Saddle</button><button data-t="spine">Spine</button>
+  </div>
+  <p class="trip-note" id="tourNote">Each joint type allows different movements. Tap a stop to fly there and watch its movements.</p>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the joints of the human skeleton for educators, students, clinical trainers and curious learners. Move each joint through its real range, learn the six types of synovial joint and the words for every movement, see which muscles do the work, look inside a joint, and compare healthy and injured joints.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom · <b>Move</b> (or right-drag) to slide the view</span></div>
+      <div><i>🎯</i><span><b>Tap a joint</b> (or a bone near it) to open it. The movement panel lets you drag each movement through its normal range, or press <b>Play</b></span></div>
+      <div><i>🦴</i><span>The joints on the <b>left side</b> of the body move; the right side stays still so you can compare</span></div>
+      <div><i>🔍</i><span><b>Inside</b> shows the joint capsules, the blue articular cartilage and the ligaments of the knee and ankle</span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b>; see the <b>range of motion</b> left for each movement, pain and a clinical test</span></div>
+    </div>
+    <p class="disclaimer">3D bone models: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC Attribution 4.0 International</a> (the same skeleton as the Skeletal Atlas). Joint capsules, cartilage and ligaments are simplified shapes added for this atlas.</p>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care for a joint that looks deformed, can't be moved or can't take weight after an injury, or for a hot, swollen joint with fever. Bones move as rigid parts about simplified axes; in real joints the bones also glide and the shoulder blade turns with the arm. Ranges of motion are typical adult values.</p>
+<!--@EXTRA_HTML-->
+<div class="movepanel" id="movePanel" hidden>
+  <div class="mp-head"><div><b id="mpName">Joint</b><span id="mpType"></span></div><button id="mpClose" aria-label="Close">×</button></div>
+  <div id="mpRows"></div>
+  <div class="mp-foot"><button id="mpPlay">▶ Play</button><button id="mpReset">Reset</button></div>
+  <div class="mp-foot"><button id="mpCirc" hidden>↻ Circumduction</button></div>
+  <p class="mp-muscles" id="mpCircNote" hidden><b>Circumduction</b> combines flexion, abduction, extension and adduction in turn: the limb sweeps out a cone and its end draws a circle (yellow trail). Only ball-and-socket and condyloid joints can do it.</p>
+  <p class="mp-muscles" id="mpMuscles"></p>
+</div>
