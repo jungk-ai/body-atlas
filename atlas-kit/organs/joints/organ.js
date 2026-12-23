@@ -374,6 +374,7 @@ function applyPose() {
       _q2.setFromAxisAngle(axis, (a - r) * DEG); g.quaternion.multiply(_q2);
     }
   }
+  if (play && play.circ && play.q && GROUP_OF[ACTIVE]) GROUP_OF[ACTIVE].quaternion.copy(play.q);   // circumduction drives the joint directly
   patG.quaternion.setFromAxisAngle(X, 0.5 * ANG.knee.flex * DEG);
   GROUP_OF.tmj.position.copy(restPos.tmj).add(V3(0, -0.003, 0.009).multiplyScalar(ANG.tmj.dep / 30)).add(V3(0, 0, clamp(ANG.tmj.pro, -3, 8) / 1000));   // the condyle glides forward as the jaw lowers; protraction/retraction in mm
   for (const k of ['shoulder', 'knee', 'ankle']) GROUP_OF[k].position.copy(restPos[k]).add(SHIFT[k] || V3());
@@ -506,14 +507,25 @@ function syncPanel() {
   const cb = $('#mpCirc'); cb.hidden = !CIRC[ACTIVE]; cb.classList.toggle('on', !!(play && play.circ)); cb.textContent = play && play.circ ? '❚❚ Stop circumduction' : '↻ Circumduction';
   $('#mpCircNote').hidden = !(play && play.circ);
 }
+const _cDir = V3(), _cAx = V3(), _down = V3(0, -1, 0), _cq1 = new THREE.Quaternion(), _cq2 = new THREE.Quaternion();
 function stepPlay(dt) {
   if (!play || !ACTIVE) return;
   if (play.circ) {
     const C = CIRC[ACTIVE]; play.t += dt / 5;
     const ramp = smooth(0, 0.25, play.t), th = play.t * Math.PI * 2;   // ease out from neutral, then go round and round
-    ANG[ACTIVE].flex = C.f * ramp + C.r * ramp * Math.cos(th); ANG[ACTIVE].abd = C.a * ramp + C.r * ramp * Math.sin(th);
+    const lim = LIMIT[ACTIVE] ?? 1;
+    // a true cone: point the limb along the cone's centre line, then tilt it a fixed angle away and swing that tilt all the way round
+    _cDir.set(0, -1, 0).applyQuaternion(_cq1.setFromAxisAngle(MOVES[ACTIVE][0][3], C.f * lim * ramp * DEG)
+      .multiply(_cq2.setFromAxisAngle(MOVES[ACTIVE][1][3], C.a * lim * ramp * DEG)));
+    _cq1.setFromUnitVectors(_down, _cDir);
+    _cq2.setFromAxisAngle(_cAx.set(Math.cos(th), 0, Math.sin(th)), C.r * lim * ramp * DEG);
+    play.q = (play.q || new THREE.Quaternion()).copy(_cq1).multiply(_cq2);
+    // the sliders follow the limb's direction
+    _cDir.set(0, -1, 0).applyQuaternion(play.q);
+    ANG[ACTIVE].flex = Math.round(Math.atan2(_cDir.z, -_cDir.y) / DEG); ANG[ACTIVE].abd = Math.round(Math.atan2(_cDir.x, Math.hypot(_cDir.y, _cDir.z)) / DEG);
     if (ANG[ACTIVE].rot !== undefined) ANG[ACTIVE].rot = 0;
-    play.trail = true; syncPanel(); return;
+    if (!play.ready && play.t > 0.25) { play.ready = true; clearTrail(); }   // trail only the full circle, not the ease-in
+    syncPanel(); return;
   }
   const M = MOVES[ACTIVE], m = M[play.i % M.length], [id, , , axis, lo, hi, rest] = m, r = rest ?? 0, lim = LIMIT[ACTIVE] ?? 1;
   play.t += dt / 3.2;
@@ -628,7 +640,7 @@ function organFrame(dt, time) {
   // the axis guide through the joint being played
   if (play && play.circ && CIRC[ACTIVE]) {   // the hand or foot draws its circle
     sk.updateMatrixWorld(true); _skInv.copy(sk.matrixWorld).invert();
-    if (time - trailAt > 1 / 30) { trailAt = time; pushTrail(_p0.setFromMatrixPosition(CIRC[ACTIVE].end().matrixWorld).applyMatrix4(_skInv)); }
+    if (play.ready && time - trailAt > 1 / 30) { trailAt = time; pushTrail(_p0.setFromMatrixPosition(CIRC[ACTIVE].end().matrixWorld).applyMatrix4(_skInv)); }
     axisLine.visible = false;
   } else if (play && play.axis && ACTIVE && GROUP_OF[ACTIVE]) {
     const g = GROUP_OF[ACTIVE]; sk.updateMatrixWorld(true); _skInv.copy(sk.matrixWorld).invert();
