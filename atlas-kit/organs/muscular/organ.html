@@ -1,0 +1,47 @@
+<!-- Muscular Atlas: page fragments for atlas-kit/kit/shell.html. Each block runs to the next marker. -->
+<!--@ID-->
+muscular
+<!--@TITLE-->
+Muscular Atlas — Interactive 3D Human Muscles
+<!--@NAME-->
+Muscular Atlas
+<!--@CANVAS_LABEL-->
+Interactive 3D model of the human muscular system
+<!--@ICON-->
+<path d="M4.5 19.5h12a3.2 3.2 0 0 0 .5-6.4l-4.6-.7"/><path d="M12.4 12.4 14 8c.5-1.6-.7-3.2-2.4-3.2H10c-1 0-1.9.6-2.2 1.6L4.5 15.5v4"/><path d="M8.6 9.8c1.6-.4 2.8.2 3.2 1.3" opacity=".6"/>
+<!--@CONDITIONS_INTRO-->
+Select a condition to see how it changes the muscles and tendons — then flip between <b>Normal</b> and <b>Diseased</b> at the top to compare. Each one shows muscle strength, pain and a key measurement, and which jobs of the muscles are affected.
+<!--@CUT_BUTTONS-->
+    <button data-v="none" title="All muscles"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20c-1.5-2.5-1.2-5 .6-7.2 1.4-1.7 1.6-3.3.9-5.3"/><path d="M8.5 7.5c1-2.6 3.4-3.8 5.6-3 2.3.8 2.9 3.3 1.6 5.6-.9 1.6-2.5 2.6-4.2 2.8"/><path d="M11.5 12.9c2.6-.4 5 .9 5.8 3.2.7 2-.3 3.6-2.3 3.9"/></svg><span class="t t2">Whole</span></button>
+    <button data-v="deep" title="Deep — fade away the surface muscles to see the ones underneath"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16" opacity=".35"/><path d="M7 12h10" /><path d="M9 17h6"/></svg><span class="t t2">Deep</span></button>
+<!--@LAYERS_EXTRA-->
+  <h4>Hide single muscles</h4>
+  <div class="task-chips" id="peelChips">
+    <button data-p="tap">Tap to hide</button><button data-p="undo">Undo</button><button data-p="all">Show all</button>
+  </div>
+  <p class="trip-note" id="peelNote"></p>
+  <div class="peel-list" id="peelList"></div>
+  <h4>Muscle colours</h4>
+  <div class="task-chips" id="colorChips">
+    <button data-c="natural">Natural</button><button data-c="coded">Colour-coded</button>
+  </div>
+  <h4>Tour the muscles · Tap a stop</h4>
+  <div class="task-chips" id="tourChips">
+    <button data-t="head">Head &amp; neck</button><button data-t="chest">Chest</button><button data-t="abdomen">Abdomen</button><button data-t="back">Back</button>
+    <button data-t="arm">Arm</button><button data-t="hip">Hip</button><button data-t="thigh">Thigh</button><button data-t="leg">Leg</button><button data-t="inside">Inside a muscle</button>
+  </div>
+  <p class="trip-note" id="tourNote">The body has about 600 skeletal muscles. Tap a stop to fly there, or choose <b>Colour-coded</b> to tell neighbouring muscles apart.</p>
+<!--@ABOUT-->
+    <p>An interactive 3D model of the human muscular system for educators, students, clinical trainers and curious learners. Explore the major muscles from the neck to the feet, peel back the surface layer to see the deep muscles, look inside a muscle down to the sarcomere, and compare healthy and diseased muscles and tendons side by side.</p>
+    <div class="howto">
+      <div><i>👆</i><span><b>Drag</b> to rotate · <b>pinch / scroll</b> to zoom · <b>Move</b> (or right-drag) to slide the view</span></div>
+      <div><i>🎯</i><span><b>Tap any muscle</b> or label to see its origin, insertion, action and nerve supply. Labels for smaller muscles appear as you zoom in</span></div>
+      <div><i>🧅</i><span><b>Deep</b> fades away the surface muscles so you can see the deep ones — rotator cuff, hip rotators, iliopsoas, the muscles along the spine</span></div>
+      <div><i>🔬</i><span>The bubble beside the body zooms <b>inside a muscle</b>: bundles, fibres and sarcomeres that slide together as the muscle contracts</span></div>
+      <div><i>✋</i><span>In <b>Layers</b>, turn on <b>Tap to hide</b> and tap muscles one at a time to peel them away — the external oblique, then the internal oblique, reveal the transversus abdominis</span></div>
+      <div><i>🎨</i><span>Open <b>Layers</b> to hide the skeleton or a muscle layer, switch on <b>colour-coded</b> muscles, or take a <b>tour</b></span></div>
+      <div><i>🩺</i><span>Pick a condition, then toggle <b>Normal / Diseased</b>; see <b>muscle strength</b>, pain and a key measurement, and which <b>jobs of the muscles</b> are affected</span></div>
+    </div>
+    <p class="disclaimer">3D models: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC Attribution 4.0 International</a> (simplified and shaded for this atlas). The data has no latissimus dorsi, rectus abdominis, internal oblique, transversus abdominis, temporalis or masseter, so these are shaped here on the real bones and muscles; the face muscles are not shown.</p>
+    <p class="disclaimer">For education only — not a substitute for professional medical advice, diagnosis or treatment. Seek urgent care for sudden severe muscle pain with swelling, a pop followed by weakness, dark (cola-coloured) urine after exercise, or weakness that keeps getting worse. Each muscle is shown on its own (the erector spinae columns, lumbricals and interossei as single entries), the inside-a-muscle close-up is greatly magnified, and colour-coded colours are for teaching. Test values are typical examples, not reference ranges for diagnosis.</p>
+<!--@EXTRA_HTML-->

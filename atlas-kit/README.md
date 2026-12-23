@@ -42,6 +42,7 @@ Change the design once in `kit/` and rebuild: every organ picks it up.
 
 Hooks (functions):
 `organInit()`, `organFrame(dt, time)`, `diseaseExtras(D, key) → html`, `diseaseMount(D, key)`, `diseaseSync()`, `diseaseLeave()`, `hudMetric(D) → html`, `labelHidden(label, pos) → bool`, `onLayer(key, on)`, `organHighlight(key, color, amount)`.
+Optional: `hitHidden(hit) → bool` (clicks pass through), `organTap(hit, key) → bool` (handle a tap yourself; true skips opening the part), `organTipName(hit, key) → string` (hover tooltip text).
 
 Rules:
 - Register meshes with `addPart(key, mesh, layer)` (pickable, highlightable) or `addPickable(mesh, layer)` with `mesh.userData.partAt = localPoint => key` for one mesh holding many parts.

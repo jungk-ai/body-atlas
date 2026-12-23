@@ -107,14 +107,17 @@ const GLASS = new Set(CONFIG.glass || []);
 function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
 function clippedAway(h) { const cl = h.object.material.clippingPlanes || []; return cl.some(pl => pl.distanceToPoint(h.point) < -1e-3) || (typeof hitHidden === 'function' && hitHidden(h)); }
 function partOfHit(h) { const u = h.object.userData; return u.partAt ? u.partAt(h.object.worldToLocal(h.point.clone()), h) : u.part; }
+/* pickHit: the raycast hit behind the last pick (organs may use it in organTap / organTipName) */
+let pickHit = null;
 function pick(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
   ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   raycaster.params.Points = { threshold: 0.02 };
   const hits = raycaster.intersectObjects(pickables, false).filter(h => isShown(h.object) && !clippedAway(h));
-  if (!hits.length) return null;
+  if (!hits.length) { pickHit = null; return null; }
   const hit = hits.find(h => !GLASS.has(partOfHit(h))) || hits[0];
+  pickHit = hit;
   return partOfHit(hit);
 }
 let down = null;
@@ -125,6 +128,7 @@ canvas.addEventListener('pointerup', e => {
   if (moved > 7 || dtm > 600) return;
   const k = pick(e.clientX, e.clientY);
   if (quiz.active) { if (k) quizAnswer(k); return; }
+  if (typeof organTap === 'function' && organTap(pickHit, k)) return;   // optional organ hook: true = handled
   if (k) openPart(k, { fly: false });
 });
 let hoverQueued = null;
@@ -135,7 +139,7 @@ function processHover() {
   const { x, y } = hoverQueued; hoverQueued = null;
   if (down && (Math.abs(down.x - x) > 3)) { $('#tip').classList.remove('show'); return; }
   const k = pick(x, y), tip = $('#tip');
-  if (k && !quiz.active) { tip.textContent = PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
+  if (k && !quiz.active) { tip.textContent = (typeof organTipName === 'function' && organTipName(pickHit, k)) || PARTS[k].name; tip.style.transform = `translate(${x + 14}px,${y + 12}px)`; tip.classList.add('show'); canvas.style.cursor = 'pointer'; }
   else { tip.classList.remove('show'); canvas.style.cursor = k ? 'pointer' : state.move ? 'move' : 'grab'; }
 }
 
